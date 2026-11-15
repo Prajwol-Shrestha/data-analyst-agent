@@ -17,16 +17,18 @@ export function parseCsv(text: string): Parsed {
   const widest = Math.max(...grid.slice(0, 20).map(filled));
   const start = grid.findIndex((r) => filled(r) >= widest * 0.8);
   if (start > 0) cleaning.push(`Skipped ${start} row${start > 1 ? "s" : ""} above the header`);
-  // A trailing comma on the header line makes an unnamed last column; anything under it is overflow.
-  const header = [...(grid[start] ?? [])];
-  while (header.length && header.at(-1) === null) header.pop();
-
   let body = grid.slice(start + 1).filter((r) => filled(r) > 0);
   const total = body.at(-1)?.find((v) => v !== null);
   if (total && /^(grand )?totals?\b/i.test(total)) {
     body = body.slice(0, -1);
     cleaning.push("Removed the Total row at the end");
   }
+
+  // A trailing comma on the header line makes an unnamed last column; stray cells under it are
+  // overflow. An unnamed column that is mostly filled is real data and stays (as column_N).
+  const header = [...(grid[start] ?? [])];
+  const mostlyEmpty = (i: number) => body.filter((r) => (r[i] ?? null) !== null).length < body.length / 2;
+  while (header.length && header.at(-1) === null && mostlyEmpty(header.length - 1)) header.pop();
   const long = body.filter((r) => r.slice(header.length).some((v) => v !== null)).length;
   if (long) cleaning.push(`${long} row${long > 1 ? "s had" : " had"} extra cells past the last column; dropped them`);
 
