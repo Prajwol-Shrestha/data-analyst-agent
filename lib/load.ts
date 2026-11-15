@@ -1,7 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { Client } from "pg";
+import { Client, types } from "pg";
 import type { Parsed } from "./csv";
-import type { Column } from "./types";
+import type { Column, Dataset, Row } from "./types";
+
+// Read values back as Cells. pg's defaults: bigint/numeric → string, date → Date at local
+// midnight (shifts the day in other timezones), boolean → true/false.
+const num = (v: string) => (Number.isSafeInteger(Number(v)) || v.includes(".") ? Number(v) : v);
+types.setTypeParser(types.builtins.INT8, num);
+types.setTypeParser(types.builtins.NUMERIC, num);
+types.setTypeParser(types.builtins.DATE, (v) => v);
+types.setTypeParser(types.builtins.BOOL, (v) => (v === "t" ? "true" : "false"));
 
 const PG_TYPE: Record<Column["type"], string> = {
   integer: "bigint",
@@ -32,7 +40,8 @@ export async function loadDataset({ columns, rows, cleaning }: Parsed, fileName:
     await db.query(`create table ${table} (${columns.map((c) => `${q(c.name)} ${PG_TYPE[c.type]}`).join(", ")})`);
 
     const cols = columns.map((c) => q(c.name)).join(", ");
-    const batch = Math.min(500, Math.floor(MAX_PARAMS / columns.length));
+    // Each batch is a round trip to the DB, so make them as big as the parameter cap allows.
+    const batch = Math.floor(MAX_PARAMS / columns.length);
     for (let i = 0; i < rows.length; i += batch) {
       const chunk = rows.slice(i, i + batch);
       const groups = chunk.map((_, r) => `(${columns.map((_, c) => `$${r * columns.length + c + 1}`).join(", ")})`);
@@ -51,6 +60,25 @@ export async function loadDataset({ columns, rows, cleaning }: Parsed, fileName:
     );
     return id;
   });
+}
+
+// Returns null both for "no such dataset" and "not yours", so ids can't be probed.
+export async function getDataset(id: string, ownerToken: string): Promise<Dataset | null> {
+  if (!ID.test(id)) return null;
+  return withAdmin(async (db) => {
+    const { rows } = await db.query(
+      "select file_name, row_count, columns, cleaning from public.datasets where id = $1 and owner_token = $2",
+      [id, ownerToken],
+    );
+    if (!rows[0]) return null;
+    const sample = await db.query<Row>(`select * from ${db.escapeIdentifier(names(id).schema)}.data limit 5`);
+    const { file_name, row_count, columns, cleaning } = rows[0];
+    return { id, fileName: file_name, rowCount: row_count, columns, cleaning, sample: sample.rows };
+  });
+}
+
+export function toDataset(id: string, fileName: string, { columns, rows, cleaning }: Parsed): Dataset {
+  return { id, fileName, rowCount: rows.length, columns, cleaning, sample: rows.slice(0, 5) };
 }
 
 export async function deleteDataset(id: string) {

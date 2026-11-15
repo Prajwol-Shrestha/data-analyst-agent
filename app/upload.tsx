@@ -16,15 +16,22 @@ export function Upload() {
   const [state, setState] = useState<State>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
 
-  function pick(file: File | undefined) {
+  async function pick(file: File | undefined) {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".csv")) {
       setState({ status: "error", message: `${file.name} isn't a CSV file. Export it as .csv and try again.` });
       return;
     }
     setState({ status: "loading", name: file.name });
-    // TODO: POST to the upload route, then setState({ status: "ready", ds }).
-    setState({ status: "error", message: "Uploads aren't connected yet." });
+    const body = new FormData();
+    body.append("file", file);
+    try {
+      const res = await fetch("/api/upload", { method: "POST", body });
+      const data = await res.json().catch(() => ({ error: "Upload failed. Try again." }));
+      setState(res.ok ? { status: "ready", ds: data } : { status: "error", message: data.error });
+    } catch {
+      setState({ status: "error", message: "Couldn't reach the server. Check your connection and try again." });
+    }
   }
 
   if (state.status === "ready") return <Preview ds={state.ds} onReset={() => setState({ status: "idle" })} />;
