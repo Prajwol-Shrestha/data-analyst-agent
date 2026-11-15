@@ -1,0 +1,12 @@
+﻿Sales Report 2024,,,,,,,
+,,,,,,,
+Order ID,Order Date,Region,Product,Units,Revenue ($),Discount,Paid?,
+1001,03/14/2024,North,Widget,12,"$1,240.50",5%,yes,
+1002,03/15/2024,South,Gadget,3,$399.00,N/A,no,
+1003,04/01/2024,East,Widget,,"$2,100.00",10%,yes,
+1004,04/02/2024,West,Gizmo,7,(120.00),0%,Yes,
+1005,2024-02-30,North,Gadget,5,$610.25,-,no,
+,,,,,,,,
+1006,05/20/2024,South,Widget,9,"$1,050.00",15%,no,
+1007,05/21/2024,East,Gizmo,4,$480.00,5%,yes,extra
+Total,,,,40,"$5,960.00",,,
