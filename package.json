@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "libpg-query": "17.8.3",
     "next": "16.4.3",
     "papaparse": "^5.7.1",
     "pg": "^8.23.1",

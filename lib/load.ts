@@ -1,15 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { Client, types } from "pg";
+import { ID, names, withDb } from "./db";
 import type { Parsed } from "./csv";
 import type { Column, Dataset, Row } from "./types";
-
-// Read values back as Cells. pg's defaults: bigint/numeric → string, date → Date at local
-// midnight (shifts the day in other timezones), boolean → true/false.
-const num = (v: string) => (Number.isSafeInteger(Number(v)) || v.includes(".") ? Number(v) : v);
-types.setTypeParser(types.builtins.INT8, num);
-types.setTypeParser(types.builtins.NUMERIC, num);
-types.setTypeParser(types.builtins.DATE, (v) => v);
-types.setTypeParser(types.builtins.BOOL, (v) => (v === "t" ? "true" : "false"));
 
 const PG_TYPE: Record<Column["type"], string> = {
   integer: "bigint",
@@ -20,10 +12,6 @@ const PG_TYPE: Record<Column["type"], string> = {
 };
 // Postgres caps one query at 65,535 parameters.
 const MAX_PARAMS = 65535;
-const ID = /^[a-z0-9]{12}$/;
-
-export const names = (id: string) => ({ schema: `ds_${id}`, role: `ds_${id}_ro` });
-
 // Admin connection: the only path that writes. Every name is quoted, every value is a parameter.
 export async function loadDataset({ columns, rows, cleaning }: Parsed, fileName: string, ownerToken: string) {
   if (!rows.length || !columns.length) throw new Error("No data rows found");
@@ -32,7 +20,7 @@ export async function loadDataset({ columns, rows, cleaning }: Parsed, fileName:
   const id = randomUUID().replace(/-/g, "").slice(0, 12);
   const { schema, role } = names(id);
 
-  return withAdmin(async (db) => {
+  return withDb("admin", async (db) => {
     const q = (s: string) => db.escapeIdentifier(s);
     const table = `${q(schema)}.data`;
 
@@ -65,7 +53,7 @@ export async function loadDataset({ columns, rows, cleaning }: Parsed, fileName:
 // Returns null both for "no such dataset" and "not yours", so ids can't be probed.
 export async function getDataset(id: string, ownerToken: string): Promise<Dataset | null> {
   if (!ID.test(id)) return null;
-  return withAdmin(async (db) => {
+  return withDb("admin", async (db) => {
     const { rows } = await db.query(
       "select file_name, row_count, columns, cleaning from public.datasets where id = $1 and owner_token = $2",
       [id, ownerToken],
@@ -85,27 +73,10 @@ export async function deleteDataset(id: string) {
   // The id will come from a URL; never put an unchecked one into DDL.
   if (!ID.test(id)) throw new Error("Bad dataset id");
   const { schema, role } = names(id);
-  await withAdmin(async (db) => {
+  await withDb("admin", async (db) => {
     // Schema first: cascade removes the table and the grants that would block dropping the role.
     await db.query(`drop schema if exists ${db.escapeIdentifier(schema)} cascade`);
     await db.query(`drop role if exists ${db.escapeIdentifier(role)}`);
     await db.query("delete from public.datasets where id = $1", [id]);
   });
-}
-
-// One short-lived client per call (serverless + pooler), one transaction: all of it lands or none.
-async function withAdmin<T>(fn: (db: Client) => Promise<T>) {
-  const db = new Client({ connectionString: process.env.DATABASE_URL_ADMIN });
-  await db.connect();
-  try {
-    await db.query("begin");
-    const out = await fn(db);
-    await db.query("commit");
-    return out;
-  } catch (e) {
-    await db.query("rollback");
-    throw e;
-  } finally {
-    await db.end();
-  }
 }

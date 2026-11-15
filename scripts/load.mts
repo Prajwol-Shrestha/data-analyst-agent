@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { Client } from "pg";
 import { parseCsv } from "../lib/csv";
-import { deleteDataset, loadDataset, names } from "../lib/load";
+import { names } from "../lib/db";
+import { deleteDataset, loadDataset } from "../lib/load";
 
 const [arg, id] = process.argv.slice(2);
 if (!arg) throw new Error("usage: scripts/load.mts <file.csv> | --delete <id>");

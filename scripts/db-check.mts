@@ -2,7 +2,8 @@
 // Loads two throwaway datasets (A, B) to prove one dataset's role can't read another's.
 // pnpm tsx --env-file=.env.local scripts/db-check.mts
 import { Client } from "pg";
-import { deleteDataset, loadDataset, names } from "../lib/load";
+import { names } from "../lib/db";
+import { deleteDataset, loadDataset } from "../lib/load";
 
 const tiny = { columns: [{ name: "x", original: "x", type: "integer" as const }], rows: [{ x: 1 }], cleaning: [] };
 const A = names(await loadDataset(tiny, "a.csv", "check"));
