@@ -19,6 +19,10 @@ const files = Object.keys(EVAL).filter((f) => !only || f.startsWith(only));
 const REFUSAL = /can(no|['’])t|unable|doesn['’]?t (contain|include|have|provide)|does not (contain|include|have|provide)|not (available|included|in the data)|no (information|data)/i;
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Written-out dates: "October 13, 2024", "Oct 13 2024", "13 October 2024". Without this, the
+// space-separated thousands rule reads "13 2024" as 13,202 and 4.
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+const WRITTEN_DATE = new RegExp(`\\b(?:${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH},?\\s+\\d{4})\\b`, "gi");
 
 type Outcome = { pass: boolean; why: string; answer: string; steps: number; seconds: number };
 const results: { file: string; q: string; o: Outcome }[] = [];
@@ -118,7 +122,7 @@ type Num = { value: number; decimals: number; text: string };
 // Numbers as written in the answer: "1,850.75", "65 000", "$-120", "12.5%". Dates are removed first.
 function numbersIn(text: string): Num[] {
   // Non-breaking hyphen, en dash and minus sign all mean "-" before a number.
-  const clean = text.replace(/[‑–−]/g, "-").replace(/\d{4}-\d{2}(-\d{2})?/g, " ");
+  const clean = text.replace(/[‑–−]/g, "-").replace(/\d{4}-\d{2}(-\d{2})?/g, " ").replace(WRITTEN_DATE, " ");
   return [...clean.matchAll(/-?\d{1,3}(?:[, ]\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?/g)].map(([m]) => ({
     value: Number(m.replace(/[, ]/g, "")),
     decimals: m.split(".")[1]?.length ?? 0,

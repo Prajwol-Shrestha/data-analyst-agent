@@ -1,6 +1,6 @@
 # Data Analyst Agent
 
-Upload a CSV, ask questions about it in plain English, get answers backed by real SQL.
+Upload a CSV, Excel or XML file, ask questions about it in plain English, get answers backed by real SQL.
 
 I built this because LLMs are bad at arithmetic but good at writing SQL. So the model never
 does the math here. It writes a query, the database runs it, and the model explains what came
@@ -10,13 +10,22 @@ It's meant for messy files: title rows above the header, `$1,240.50` and `(120.0
 `N/A` and `-` as blanks, a "Total" row at the bottom. The parser cleans those up before anything
 gets loaded.
 
+Excel (`.xlsx`) and XML work too. For Excel it reads the first sheet that has data, with the
+same cleaning, so a title row on top or a Total row at the bottom gets handled the same way.
+Formulas give the value Excel last calculated.
+
+XML is a tree and a table is flat, so the most repeated element (say every
+`<order>`) becomes a row, and its children and attributes become columns. Nested ones get joined
+names like `customer_city`. After that it goes through the same cleaning as a CSV.
+
 ## How it works
 
 ![Architecture diagram](docs/architecture.webp)
 
-1. You upload a CSV. It gets parsed and cleaned, then loaded into Postgres in its own schema
-   (`ds_<id>`, one table called `data`) with its own read-only role. A row in `public.datasets`
-   records which browser cookie owns it.
+1. You upload a CSV, Excel or XML file. It gets parsed and cleaned, then loaded into Postgres in its own
+   schema (`ds_<id>`, one table called `data`) with its own read-only role. A row in
+   `public.datasets` records which browser cookie owns it. The original file is kept in a private
+   Supabase Storage bucket.
 2. You ask a question. The server checks that your cookie owns the dataset and that you're under
    the rate limit (30 questions an hour).
 3. The agent sends the model the question, the columns, 5 sample rows, earlier Q&A and a list of
@@ -26,8 +35,6 @@ gets loaded.
 5. Each step and the final answer stream to the browser as they happen (SSE).
 
 The model has three tools: `run_sql`, `column_stats` (profile one column) and `show_chart`.
-
-More detail, including the round-by-round flow, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Running model-written SQL safely
 
@@ -44,14 +51,15 @@ trust it at all. There are several layers, and each one holds even if another fa
   proves this.
 - **Limits**: 5 second timeout, 1,000 rows max, then rollback.
 - **Uploads**: column names come from the user's file, so they're normalized and quoted before
-  they go into `CREATE TABLE`. Loading uses a separate admin connection.
+  they go into `CREATE TABLE`. Loading uses a separate admin connection. XML files with a
+  `DOCTYPE` are rejected, since that's how entity-expansion attacks ("billion laughs") get in.
 
-Database credentials stay on the server. The browser and the model never see them.
+Database and storage keys stay on the server. The browser and the model never see them.
 
 ## Tech
 
 Next.js 16, Supabase Postgres, Groq (`openai/gpt-oss-120b` through the `openai` client),
-libpg-query, PapaParse, Recharts.
+libpg-query, PapaParse, read-excel-file, fast-xml-parser, Recharts.
 
 ## Running it locally
 
@@ -64,10 +72,10 @@ You need a Supabase project and a Groq API key.
    ```
 
 2. Copy `.env.example` to `.env.local` and fill it in. Use the Supabase **transaction pooler**
-   connection strings (port 6543).
+   connection strings (port 6543), plus the project URL and a secret key for Storage.
 
 3. Run the files in `sql/` in order in the Supabase SQL editor, then set a password for the
-   read-only role:
+   read-only role (`004` creates the storage bucket):
 
    ```sql
    alter role analyst_ro password '...';
@@ -93,9 +101,14 @@ The eval loads three messy datasets, asks 34 questions and compares the answers 
 SQL. It currently scores 34/34. There are smaller scripts in `scripts/` for running each piece on
 its own (parse a file, load it, run a query, ask one question).
 
+## Why not PDF?
+
+A PDF has no table inside it, just text placed at positions on a page. Getting rows back means
+guessing where columns start, and scanned PDFs need OCR, which misreads digits. The whole point
+of this project is that every number comes from your data, so I left PDF out rather than guess.
+
 ## What's next
 
-- Keep the original uploaded files in storage
-- XML support
-- Delete old guest datasets automatically
-- Render markdown in answers
+- Delete old guest datasets automatically (schema, role, row and stored file)
+- Let people download their original file
+- XML files with a single record, or more than one kind of record

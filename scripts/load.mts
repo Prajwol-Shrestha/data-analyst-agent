@@ -3,18 +3,18 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { Client } from "pg";
-import { parseCsv } from "../lib/csv";
+import { fileKind, parseFile } from "../lib/files";
 import { names } from "../lib/db";
 import { deleteDataset, loadDataset } from "../lib/load";
 
 const [arg, id] = process.argv.slice(2);
-if (!arg) throw new Error("usage: scripts/load.mts <file.csv> | --delete <id>");
+if (!arg) throw new Error("usage: scripts/load.mts <file.csv|.xlsx|.xml> | --delete <id>");
 
 if (arg === "--delete") {
   await deleteDataset(id);
   console.log("deleted", id);
 } else {
-  const parsed = parseCsv(readFileSync(arg, "utf8"));
+  const parsed = await parseFile(fileKind(arg) ?? "csv", readFileSync(arg));
   const newId = await loadDataset(parsed, basename(arg), "dev");
 
   // Read it back to check the row count and how the types landed.

@@ -6,6 +6,8 @@ import type { Cell, ChartSpec, Dataset, Row, Step } from "./types";
 const MODEL_ROWS = 30;
 const MODEL_CELL = 200;
 const UI_ROWS = 100;
+// The chart has three series colors; more lines or bars than that stop being readable.
+const MAX_SERIES = 3;
 
 export type ToolCtx = { ds: Dataset; lastRows?: Row[] };
 // step: shown in the UI (none for calls too broken to show). forModel: sent back to the model.
@@ -42,7 +44,7 @@ export function toolDefs(ds: Dataset): ChatCompletionTool[] {
       type: "function",
       function: {
         name: "show_chart",
-        description: "Chart the result of your last run_sql. x is a column of that result; y are numeric columns of it.",
+        description: `Chart the result of your last run_sql. x is a column of that result; y are up to ${MAX_SERIES} numeric columns of it.`,
         parameters: {
           type: "object",
           properties: {
@@ -119,6 +121,7 @@ function showChart(reason: string, args: Record<string, unknown>, ctx: ToolCtx):
 
   const { x, y, title, type } = args;
   if (typeof x !== "string" || !Array.isArray(y) || !y.length) return { forModel: "show_chart needs x and a list of y columns." };
+  if (y.length > MAX_SERIES) return { forModel: `At most ${MAX_SERIES} y columns fit in one chart. Pick the ones that matter.` };
   const keys = Object.keys(rows[0]);
   const missing = [x, ...y].filter((k) => !keys.includes(k));
   if (missing.length) return { forModel: `Not in the last result: ${missing.join(", ")}. It has: ${keys.join(", ")}` };

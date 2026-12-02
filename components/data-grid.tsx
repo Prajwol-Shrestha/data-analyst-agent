@@ -70,7 +70,7 @@ const typeStyle: Record<Column["type"], string> = {
   text: "bg-subtle text-muted",
 };
 
-export function TypeTag({ type }: { type: Column["type"] }) {
+function TypeTag({ type }: { type: Column["type"] }) {
   return <span className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-medium ${typeStyle[type]}`}>{type}</span>;
 }
 

@@ -18,8 +18,8 @@ export function Upload() {
 
   async function pick(file: File | undefined) {
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".csv")) {
-      setState({ status: "error", message: `${file.name} isn't a CSV file. Export it as .csv and try again.` });
+    if (!/\.(csv|xlsx|xml)$/i.test(file.name)) {
+      setState({ status: "error", message: `${file.name} isn't a CSV, Excel (.xlsx) or XML file. Save it as one of those and try again.` });
       return;
     }
     setState({ status: "loading", name: file.name });
@@ -40,7 +40,7 @@ export function Upload() {
     <div className="mx-auto max-w-xl">
       <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Ask questions about your data</h1>
       <p className="mt-2 text-muted">
-        Upload a CSV and ask in plain language. You get an answer, plus the SQL and results behind it.
+        Upload a CSV, Excel or XML file and ask in plain language. You get an answer, plus the SQL and results behind it.
       </p>
 
       <label
@@ -58,7 +58,7 @@ export function Upload() {
           dragging ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-accent/50"
         }`}
       >
-        <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
+        <input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xml,text/xml,application/xml" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
         <span className="grid size-12 place-items-center rounded-xl bg-accent-soft text-accent">
           {state.status === "loading" ? (
             <span className="size-5 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
@@ -71,9 +71,9 @@ export function Upload() {
         ) : (
           <>
             <span className="mt-4 font-medium">
-              Drop a CSV file here, or <span className="text-accent">browse</span>
+              Drop a CSV, Excel or XML file here, or <span className="text-accent">browse</span>
             </span>
-            <span className="mt-1 text-sm text-muted">One table per file</span>
+            <span className="mt-1 text-sm text-muted">One table per file (for Excel, the first sheet with data)</span>
           </>
         )}
       </label>
@@ -92,7 +92,7 @@ export function Upload() {
         </div>
         <div>
           <p className="font-medium">Not supported yet</p>
-          <p className="mt-1 text-muted">Excel files, merged cells, multi-row headers, or several tables in one sheet.</p>
+          <p className="mt-1 text-muted">Old .xls files, PDFs, merged cells, multi-row headers, or several tables in one sheet.</p>
         </div>
       </div>
     </div>

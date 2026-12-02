@@ -8,18 +8,25 @@ const MIN_PARSE = 0.95;
 export type Parsed = { columns: Column[]; rows: Row[]; cleaning: string[] };
 
 export function parseCsv(text: string): Parsed {
-  const cleaning: string[] = [];
   const { data } = Papa.parse<string[]>(text.replace(/^﻿/, ""), { skipEmptyLines: "greedy" });
+  return parseGrid(data);
+}
+
+// Rows of raw strings, header somewhere near the top. Shared by CSV and XML.
+// spreadsheet: look for title rows above the header and a Total row at the end. XML has neither,
+// so there those rules would only drop real records.
+export function parseGrid(data: string[][], spreadsheet = true): Parsed {
+  const cleaning: string[] = [];
   const grid = data.map((r) => r.map((v) => (NULLS.has(v.trim().toLowerCase()) ? null : v.trim())));
   const filled = (r: (string | null)[]) => r.filter((v) => v !== null).length;
 
   // Title rows ("Sales Report 2024") have far fewer filled cells than the header.
   const widest = Math.max(...grid.slice(0, 20).map(filled));
-  const start = grid.findIndex((r) => filled(r) >= widest * 0.8);
+  const start = spreadsheet ? grid.findIndex((r) => filled(r) >= widest * 0.8) : 0;
   if (start > 0) cleaning.push(`Skipped ${start} row${start > 1 ? "s" : ""} above the header`);
   let body = grid.slice(start + 1).filter((r) => filled(r) > 0);
   const total = body.at(-1)?.find((v) => v !== null);
-  if (total && /^(grand )?totals?\b/i.test(total)) {
+  if (spreadsheet && total && /^(grand )?totals?\b/i.test(total)) {
     body = body.slice(0, -1);
     cleaning.push("Removed the Total row at the end");
   }
@@ -99,11 +106,15 @@ function inferType(values: string[]): Inferred {
     const ints = values.every((v) => toNumber(v) === null || /^[^.]*$/.test(v));
     if (!ints) return { type: "numeric", convert: toNumber };
     // Past 2^53 a JS number loses digits; keep the digits as a string for Postgres to cast.
+    // Past bigint's range (about 9.2e18) the column has to be numeric, which has no limit.
+    const huge = values.some((v) => Math.abs(toNumber(v) ?? 0) >= 2 ** 63);
     return {
-      type: "integer",
+      type: huge ? "numeric" : "integer",
       convert: (v) => {
         const n = toNumber(v);
-        return n === null || Number.isSafeInteger(n) ? n : v.replace(/[^\d-]/g, "");
+        if (n === null || Number.isSafeInteger(n)) return n;
+        // Digits only, then put the sign back: "(123…)" is negative too.
+        return (n < 0 ? "-" : "") + v.replace(/\D/g, "");
       },
     };
   }

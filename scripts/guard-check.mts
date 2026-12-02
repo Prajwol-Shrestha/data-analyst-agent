@@ -12,6 +12,9 @@ const allow = [
   "select * from generate_series(1, 3)",
   "select 1; -- trailing comment",
   "/* leading comment */ select 1",
+  // The parser writes these as pg_catalog.extract / trim / substring / overlay.
+  "select extract(year from order_date::date), trim(region), substring(product from 1 for 3) from data",
+  "select overlay(region placing 'x' from 1 for 1) from data",
 ];
 
 const reject = [
@@ -28,6 +31,8 @@ const reject = [
   "select * from public.datasets",
   "select * from ds_abc123abc123.data",
   "select * from information_schema.tables",
+  "select net.http_get('https://example.com')",
+  "select extensions.uuid_generate_v4()",
   "select (select count(*) from pg_class)",
   "select 1; select 2",
   "with x as (delete from data returning *) select * from x",

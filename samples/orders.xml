@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<export>
+  <title>Online orders, Q1 2024</title>
+  <orders>
+    <order id="1001">
+      <date>2024-01-04</date>
+      <customer><name>Asha Rai</name><city>Kathmandu</city></customer>
+      <total currency="USD">$1,240.50</total>
+      <status>shipped</status>
+    </order>
+    <order id="1002">
+      <date>2024-01-09</date>
+      <customer><name>Ben Ortiz</name><city>Pokhara</city></customer>
+      <total currency="USD">(120.00)</total>
+      <status>refunded</status>
+    </order>
+    <order id="1003">
+      <date>2024-02-11</date>
+      <customer><name>Chen Wei</name><city>Kathmandu</city></customer>
+      <total currency="USD">89.99</total>
+      <status>shipped</status>
+    </order>
+    <order id="1004">
+      <date>2024-02-20</date>
+      <customer><name>Dina Gurung</name><city>Lalitpur</city></customer>
+      <total currency="USD">N/A</total>
+      <status>cancelled</status>
+    </order>
+    <order id="1005">
+      <date>2024-03-02</date>
+      <customer><name>Eli Shah</name><city>Pokhara</city></customer>
+      <total currency="USD">410.00</total>
+      <status>shipped</status>
+    </order>
+  </orders>
+</export>

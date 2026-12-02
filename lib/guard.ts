@@ -53,6 +53,9 @@ function walk(node: unknown): string | null {
   if (fc) {
     const parts = fc.funcname as { String: { sval: string } }[];
     const name = parts.at(-1)!.String.sval.toLowerCase();
+    // Functions in other schemas (extensions, net, vault...) are off limits. The parser itself writes
+    // pg_catalog.extract, pg_catalog.trim etc. for SQL-standard syntax, so that prefix is allowed.
+    if (parts.length > 1 && parts[0].String.sval !== "pg_catalog") return `Call ${name}() without a schema prefix.`;
     if (BANNED.test(name)) return `Function ${name}() isn't allowed.`;
   }
 

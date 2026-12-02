@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ID, names, withDb } from "./db";
 import type { Parsed } from "./csv";
+import { removeOriginal } from "./storage";
 import type { Column, Dataset, Row } from "./types";
 
 const PG_TYPE: Record<Column["type"], string> = {
@@ -10,12 +11,15 @@ const PG_TYPE: Record<Column["type"], string> = {
   boolean: "boolean",
   text: "text",
 };
+// A problem with the uploaded file itself; its message is safe to show the user.
+export class BadFile extends Error {}
+
 // Postgres caps one query at 65,535 parameters.
 const MAX_PARAMS = 65535;
 // Admin connection: the only path that writes. Every name is quoted, every value is a parameter.
 export async function loadDataset({ columns, rows, cleaning }: Parsed, fileName: string, ownerToken: string) {
-  if (!rows.length || !columns.length) throw new Error("No data rows found");
-  if (columns.length > 1600) throw new Error("Too many columns (Postgres allows 1600)");
+  if (!rows.length || !columns.length) throw new BadFile("No data rows found in the file.");
+  if (columns.length > 1600) throw new BadFile("Too many columns (Postgres allows 1600).");
 
   const id = randomUUID().replace(/-/g, "").slice(0, 12);
   const { schema, role } = names(id);
@@ -79,4 +83,5 @@ export async function deleteDataset(id: string) {
     await db.query(`drop role if exists ${db.escapeIdentifier(role)}`);
     await db.query("delete from public.datasets where id = $1", [id]);
   });
+  await removeOriginal(id).catch((e) => console.error("removing the original file failed", id, e));
 }

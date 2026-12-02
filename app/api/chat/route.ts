@@ -12,6 +12,9 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const turns = parseTurns(body?.messages);
   if (typeof body?.datasetId !== "string" || !turns) return Response.json({ error: "Bad request." }, { status: 400 });
+  if (turns.at(-1)!.content.length > MAX_CHARS) {
+    return Response.json({ error: `Questions can be up to ${MAX_CHARS.toLocaleString()} characters.` }, { status: 400 });
+  }
 
   // Ownership first: nothing reaches the model or the database for a dataset that isn't yours.
   const token = await guestToken();
@@ -54,12 +57,14 @@ export async function POST(request: Request) {
 
 function parseTurns(value: unknown): ChatTurn[] | null {
   if (!Array.isArray(value) || !value.length) return null;
-  const ok = value.every(
-    (t) => (t?.role === "user" || t?.role === "assistant") && typeof t.content === "string" && t.content.length <= MAX_CHARS,
-  );
+  const ok = value.every((t) => (t?.role === "user" || t?.role === "assistant") && typeof t.content === "string");
   if (!ok || value.at(-1).role !== "user") return null;
 
-  const turns: ChatTurn[] = value.map((t) => ({ role: t.role, content: t.content }));
+  // Earlier turns are cut rather than rejected, so one long message can't block every later question.
+  const turns: ChatTurn[] = value.map((t, i) => ({
+    role: t.role,
+    content: i === value.length - 1 ? t.content : t.content.slice(0, MAX_CHARS),
+  }));
   let total = turns.reduce((n, t) => n + t.content.length, 0);
   while (total > MAX_TOTAL_CHARS && turns.length > 1) total -= turns.shift()!.content.length;
   return turns;

@@ -48,6 +48,7 @@ export async function* runAgent(ds: Dataset, history: ChatTurn[]): AsyncGenerato
   const tools = toolDefs(ds);
   const ctx: ToolCtx = { ds };
   let nudged = false;
+  let empty = false;
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     let text = "";
@@ -92,7 +93,10 @@ export async function* runAgent(ds: Dataset, history: ChatTurn[]): AsyncGenerato
         return;
       }
       // An empty reply happens now and then; ask once more, then give up.
-      if (nudged) break;
+      if (nudged) {
+        empty = true;
+        break;
+      }
       nudged = true;
       messages.push({ role: "user", content: "Answer my question using the results above." });
       continue;
@@ -112,5 +116,5 @@ export async function* runAgent(ds: Dataset, history: ChatTurn[]): AsyncGenerato
     }
   }
 
-  yield { type: "error", message: nudged ? "The model gave an empty answer. Try asking again." : `I couldn't finish within ${MAX_ROUNDS} steps. Try a narrower question.` };
+  yield { type: "error", message: empty ? "The model gave an empty answer. Try asking again." : `I couldn't finish within ${MAX_ROUNDS} steps. Try a narrower question.` };
 }
