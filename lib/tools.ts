@@ -1,0 +1,145 @@
+import type { ChatCompletionTool } from "openai/resources/chat/completions";
+import { runSql } from "./run";
+import type { Cell, ChartSpec, Dataset, Row, Step } from "./types";
+
+// What the model sees from a result. The UI gets more (100 rows, full cells).
+const MODEL_ROWS = 30;
+const MODEL_CELL = 200;
+const UI_ROWS = 100;
+
+export type ToolCtx = { ds: Dataset; lastRows?: Row[] };
+// step: shown in the UI (none for calls too broken to show). forModel: sent back to the model.
+export type ToolResult = { step?: Step; forModel: string };
+
+export function toolDefs(ds: Dataset): ChatCompletionTool[] {
+  const reason = { type: "string", description: "One short sentence: why you are doing this." };
+  return [
+    {
+      type: "function",
+      function: {
+        name: "run_sql",
+        description: `Run one read-only Postgres SELECT on the table data. Returns up to ${MODEL_ROWS} rows.`,
+        parameters: {
+          type: "object",
+          properties: { reason, sql: { type: "string" } },
+          required: ["reason", "sql"],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "column_stats",
+        description: "Profile one column: empty values, distinct values, min/max/average or the most common values.",
+        parameters: {
+          type: "object",
+          properties: { reason, column: { type: "string", enum: ds.columns.map((c) => c.name) } },
+          required: ["reason", "column"],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "show_chart",
+        description: "Chart the result of your last run_sql. x is a column of that result; y are numeric columns of it.",
+        parameters: {
+          type: "object",
+          properties: {
+            reason,
+            type: { type: "string", enum: ["bar", "line"] },
+            title: { type: "string" },
+            x: { type: "string" },
+            y: { type: "array", items: { type: "string" } },
+          },
+          required: ["reason", "type", "title", "x", "y"],
+        },
+      },
+    },
+  ];
+}
+
+// Never throws: every problem goes back to the model as text so it can try again.
+export async function runTool(name: string, rawArgs: string, ctx: ToolCtx): Promise<ToolResult> {
+  let args: Record<string, unknown>;
+  try {
+    args = JSON.parse(rawArgs || "{}");
+  } catch {
+    return { forModel: `Your arguments for ${name} weren't valid JSON. Try again.` };
+  }
+  const reason = typeof args.reason === "string" ? args.reason : "";
+
+  if (name === "run_sql") return runSqlTool(reason, args.sql, ctx);
+  if (name === "column_stats") return columnStats(reason, args.column, ctx);
+  if (name === "show_chart") return showChart(reason, args, ctx);
+  return { forModel: `There is no tool named ${name}.` };
+}
+
+async function runSqlTool(reason: string, sql: unknown, ctx: ToolCtx): Promise<ToolResult> {
+  if (typeof sql !== "string") return { forModel: "run_sql needs a sql string." };
+  const r = await runSql(ctx.ds.id, sql);
+  if ("error" in r) return { step: { tool: "run_sql", reason, sql, error: r.error }, forModel: `Error: ${r.error}` };
+
+  ctx.lastRows = r.rows;
+  return {
+    step: { tool: "run_sql", reason, sql, rows: r.rows.slice(0, UI_ROWS), rowCount: r.rows.length, truncated: r.truncated, ms: r.ms },
+    forModel: forModel(r.columns, r.rows, r.truncated),
+  };
+}
+
+async function columnStats(reason: string, column: unknown, ctx: ToolCtx): Promise<ToolResult> {
+  // The enum in the tool definition isn't enforced by the API; check against the real columns.
+  const col = ctx.ds.columns.find((c) => c.name === column);
+  if (!col) return { forModel: `No column named ${column}. Columns: ${ctx.ds.columns.map((c) => c.name).join(", ")}` };
+
+  // Names are [a-z0-9_] from the parser, so quoting is enough. Still runs through the guard.
+  const c = `"${col.name}"`;
+  const top = `(select string_agg(v || ' (' || n || ')', ', ') from
+    (select ${c}::text as v, count(*) as n from data where ${c} is not null group by 1 order by 2 desc limit 5) t) as top_values`;
+  const byType = {
+    integer: `min(${c}) as min, max(${c}) as max, round(avg(${c}), 2) as avg`,
+    numeric: `min(${c}) as min, max(${c}) as max, round(avg(${c}), 2) as avg`,
+    date: `min(${c}) as min, max(${c}) as max`,
+    boolean: top,
+    text: top,
+  };
+  const sql = `select count(*) as total, count(*) - count(${c}) as empty, count(distinct ${c}) as distinct_values, ${byType[col.type]} from data`;
+
+  const r = await runSql(ctx.ds.id, sql);
+  if ("error" in r) return { forModel: `Error: ${r.error}` };
+  return {
+    step: { tool: "column_stats", reason, column: col.name, stats: r.rows[0] },
+    forModel: JSON.stringify({ column: col.name, type: col.type, ...r.rows[0] }),
+  };
+}
+
+function showChart(reason: string, args: Record<string, unknown>, ctx: ToolCtx): ToolResult {
+  const rows = ctx.lastRows;
+  if (!rows?.length) return { forModel: "There is no query result to chart. Call run_sql first." };
+
+  const { x, y, title, type } = args;
+  if (typeof x !== "string" || !Array.isArray(y) || !y.length) return { forModel: "show_chart needs x and a list of y columns." };
+  const keys = Object.keys(rows[0]);
+  const missing = [x, ...y].filter((k) => !keys.includes(k));
+  if (missing.length) return { forModel: `Not in the last result: ${missing.join(", ")}. It has: ${keys.join(", ")}` };
+  const notNumber = y.filter((k) => rows.some((r) => r[k] !== null && typeof r[k] !== "number"));
+  if (notNumber.length) return { forModel: `y must be numeric; these aren't: ${notNumber.join(", ")}` };
+
+  const chart: ChartSpec = {
+    type: type === "line" ? "line" : "bar",
+    title: typeof title === "string" ? title : "",
+    x,
+    y,
+    rows: rows.slice(0, UI_ROWS),
+  };
+  return { step: { tool: "show_chart", reason, chart }, forModel: "The chart is shown to the user." };
+}
+
+function forModel(columns: string[], rows: Row[], truncated: boolean) {
+  if (!rows.length) return "0 rows.";
+  const cut = (v: Cell) => (typeof v === "string" && v.length > MODEL_CELL ? v.slice(0, MODEL_CELL) + "…" : v);
+  const lines = rows.slice(0, MODEL_ROWS).map((r) => JSON.stringify(columns.map((c) => cut(r[c]))));
+  const total = truncated ? `over ${rows.length}` : String(rows.length);
+  const more = rows.length > MODEL_ROWS || truncated ? `\n(showing ${MODEL_ROWS} of ${total} rows)` : "";
+  return `${JSON.stringify(columns)}\n${lines.join("\n")}${more}`;
+}

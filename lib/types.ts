@@ -32,6 +32,8 @@ export type Step =
       sql: string;
       rows?: Row[];
       rowCount?: number;
+      // More rows existed than the runner's cap; rowCount is the cap, not the total.
+      truncated?: boolean;
       ms?: number;
       error?: string;
     }

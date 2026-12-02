@@ -1,0 +1,244 @@
+﻿Online Orders Export,,,,,,,,
+
+Order ID,Order Date,Customer,Country,Category,Product,Qty,Unit Price,Discount,Status
+5001,2024-11-30,C145,Italy,Furniture,Chair,5,$189.90,0%,Shipped
+5002,2024-12-30,C140,France,Electronics,Keyboard,3,$49.50,N/A,Shipped
+5003,2024-11-03,C117,Netherlands,Office,Stapler,1,$12.99,15%,Shipped
+5004,2024-05-03,C103,France,Office,Notebook,5,$4.50,5%,Shipped
+5005,2024-07-30,C139,Italy,Furniture,Desk,7,$349.00,0%,Shipped
+5006,2024-12-01,C151,France,Office,Pens (10),1,$7.25,0%,Shipped
+5007,2024-03-29,C137,Italy,Electronics,Webcam,5,$64.25,10%,Shipped
+5008,2024-04-08,C154,Netherlands,Furniture,Desk,2,$349.00,0%,Shipped
+5009,2024-01-10,C121,Spain,Furniture,Desk,8,$349.00,5%,Shipped
+5010,2024-06-01,C146,Spain,Furniture,Chair,7,$189.90,10%,Shipped
+5011,2024-08-18,C125,France,Furniture,Lamp,1,$39.95,10%,Shipped
+5012,2024-10-28,C106,Netherlands,Electronics,Webcam,5,$64.25,0%,Shipped
+5013,2024-09-02,C147,Italy,Electronics,Webcam,7,$64.25,0%,Shipped
+5014,2024-11-27,C143,Spain,Furniture,Desk,1,$349.00,N/A,Shipped
+5015,2024-12-13,C157,Netherlands,Furniture,Chair,5,$189.90,10%,Shipped
+5016,2024-03-25,C105,France,Furniture,Chair,8,$189.90,0%,Shipped
+5017,2024-09-15,C115,Germany,Office,Notebook,5,$4.50,10%,Returned
+5018,2024-12-09,C101,France,Electronics,Webcam,2,$64.25,0%,Shipped
+5019,2024-01-21,C120,Germany,Office,Notebook,7,$4.50,N/A,Shipped
+5020,2024-09-13,C147,France,Office,Notebook,4,$4.50,5%,Shipped
+5021,2024-09-02,C119,Italy,Office,Stapler,7,$12.99,5%,Shipped
+5022,2024-11-21,C134,Netherlands,Electronics,Headphones,7,$89.99,15%,Shipped
+5023,2024-05-26,C128,Italy,Electronics,Keyboard,5,$49.50,10%,Shipped
+5024,2024-10-27,C118,Germany,Furniture,Desk,2,$349.00,N/A,Shipped
+5025,2024-01-28,C141,Germany,Electronics,Monitor,2,$219.00,N/A,Shipped
+5026,2024-09-30,C123,Italy,Electronics,Webcam,4,$64.25,15%,Shipped
+5027,2024-01-02,C102,France,Furniture,Chair,5,$189.90,10%,Shipped
+5028,2024-02-04,C125,Italy,Office,Pens (10),2,$7.25,15%,Shipped
+5029,2024-02-15,C106,Netherlands,Furniture,Lamp,5,$39.95,5%,Shipped
+5030,2024-12-17,C104,Spain,Furniture,Lamp,3,$39.95,0%,Shipped
+5031,2024-04-06,C125,France,Furniture,Desk,4,$349.00,0%,Shipped
+5032,2024-10-27,C152,Netherlands,Furniture,Lamp,6,$39.95,5%,Shipped
+5033,2024-08-16,C115,Italy,Electronics,Webcam,4,$64.25,15%,Cancelled
+5034,2024-08-22,C102,Germany,Furniture,Desk,6,$349.00,N/A,Cancelled
+5035,2024-08-30,C141,Spain,Office,Notebook,2,$4.50,10%,Shipped
+5036,2024-09-30,C155,Netherlands,Furniture,Chair,2,$189.90,0%,Shipped
+5037,2024-11-09,C115,Germany,Office,Notebook,3,$4.50,15%,Shipped
+5038,2024-04-23,C118,Germany,Electronics,Keyboard,4,$49.50,10%,Shipped
+5039,2024-03-13,C117,France,Office,Stapler,7,$12.99,5%,Shipped
+5040,2024-05-22,C138,France,Office,Notebook,5,$4.50,0%,Returned
+5041,2024-10-07,C101,Netherlands,Office,Notebook,1,$4.50,15%,Shipped
+5042,2024-12-24,C139,Italy,Office,Notebook,3,$4.50,5%,Shipped
+5043,2024-10-23,C135,France,Electronics,Webcam,2,$64.25,5%,Shipped
+5044,2024-11-11,C155,Netherlands,Furniture,Lamp,4,$39.95,0%,Shipped
+5045,2024-04-27,C104,Italy,Electronics,Keyboard,4,$49.50,15%,Shipped
+5046,2024-01-06,C157,Italy,Office,Stapler,3,$12.99,5%,Shipped
+5047,2024-01-04,C143,France,Furniture,Chair,6,$189.90,15%,Shipped
+5048,2024-07-28,C118,Germany,Electronics,Keyboard,8,$49.50,15%,Returned
+5049,2024-05-13,C155,Netherlands,Office,Notebook,8,$4.50,5%,Shipped
+5050,2024-02-09,C144,Netherlands,Electronics,Keyboard,4,$49.50,N/A,Shipped
+5051,2024-04-27,C152,Spain,Office,Stapler,4,$12.99,0%,Cancelled
+5052,2024-04-16,C117,Netherlands,Electronics,Webcam,8,$64.25,10%,Shipped
+5053,2024-11-06,C112,Spain,Furniture,Chair,1,$189.90,5%,Shipped
+5054,2024-05-09,C114,Germany,Electronics,Headphones,2,$89.99,0%,Shipped
+5055,2024-06-03,C127,Italy,Electronics,Webcam,7,$64.25,15%,Returned
+5056,2024-07-18,C132,Netherlands,Office,Stapler,7,$12.99,15%,Shipped
+5057,2024-04-10,C156,Netherlands,Electronics,Headphones,2,$89.99,0%,Shipped
+5058,2024-09-05,C146,Italy,Furniture,Desk,1,$349.00,0%,Returned
+5059,2024-05-20,C152,Spain,Office,Stapler,3,$12.99,0%,Cancelled
+5060,2024-10-10,C132,Spain,Office,Stapler,5,$12.99,10%,Returned
+5061,2024-10-10,C155,Netherlands,Office,Stapler,2,$12.99,5%,Shipped
+5062,2024-12-28,C121,Netherlands,Office,Pens (10),3,$7.25,0%,Shipped
+5063,2024-05-31,C137,France,Electronics,Webcam,4,$64.25,5%,Cancelled
+5064,2024-06-06,C108,Netherlands,Office,Notebook,5,$4.50,15%,Shipped
+5065,2024-02-06,C141,Italy,Furniture,Lamp,7,$39.95,10%,Shipped
+5066,2024-10-19,C137,Italy,Furniture,Chair,4,$189.90,5%,Shipped
+5067,2024-04-11,C128,Germany,Office,Pens (10),4,$7.25,N/A,Shipped
+5068,2024-11-28,C157,Germany,Electronics,Monitor,7,$219.00,5%,Shipped
+5069,2024-04-30,C155,Spain,Furniture,Lamp,5,$39.95,10%,Shipped
+5070,2024-03-08,C160,Germany,Office,Pens (10),6,$7.25,15%,Shipped
+5071,2024-05-14,C132,Spain,Office,Notebook,8,$4.50,5%,Shipped
+5072,2024-08-25,C114,Netherlands,Furniture,Desk,2,$349.00,15%,Shipped
+5073,2024-09-07,C104,Germany,Electronics,Keyboard,6,$49.50,N/A,Cancelled
+5074,2024-01-11,C134,France,Electronics,Monitor,1,$219.00,15%,Shipped
+5075,2024-10-30,C128,France,Office,Pens (10),6,$7.25,0%,Returned
+5076,2024-02-16,C136,Spain,Office,Notebook,2,$4.50,5%,Shipped
+5077,2024-12-01,C108,Italy,Furniture,Lamp,3,$39.95,0%,Cancelled
+5078,2024-11-26,C115,Spain,Office,Pens (10),4,$7.25,5%,Shipped
+5079,2024-03-14,C159,France,Electronics,Keyboard,8,$49.50,15%,Returned
+5080,2024-12-19,C121,Germany,Electronics,Keyboard,7,$49.50,10%,Shipped
+5081,2024-10-02,C110,Germany,Office,Notebook,1,$4.50,10%,Returned
+5082,2024-04-28,C103,France,Furniture,Lamp,1,$39.95,5%,Returned
+5083,2024-06-12,C117,France,Furniture,Desk,7,$349.00,15%,Shipped
+5084,2024-04-28,C149,France,Furniture,Lamp,4,$39.95,0%,Shipped
+5085,2024-12-30,C104,Germany,Electronics,Keyboard,8,$49.50,10%,Shipped
+5086,2024-10-29,C146,Netherlands,Furniture,Lamp,2,$39.95,0%,Shipped
+5087,2024-12-01,C148,Italy,Office,Stapler,4,$12.99,15%,Shipped
+5088,2024-07-28,C139,Italy,Furniture,Chair,7,$189.90,0%,Shipped
+5089,2024-03-05,C131,Netherlands,Office,Notebook,6,$4.50,0%,Shipped
+5090,2024-10-19,C155,Germany,Electronics,Keyboard,2,$49.50,5%,Shipped
+5091,2024-12-23,C145,Germany,Electronics,Keyboard,3,$49.50,15%,Shipped
+5092,2024-06-29,C128,Italy,Furniture,Lamp,7,$39.95,10%,Shipped
+5093,2024-02-10,C119,Netherlands,Office,Stapler,8,$12.99,5%,Shipped
+5094,2024-08-08,C104,Spain,Electronics,Webcam,2,$64.25,15%,Cancelled
+5095,2024-11-16,C136,Germany,Office,Stapler,8,$12.99,15%,Shipped
+5096,2024-10-30,C160,Italy,Furniture,Lamp,1,$39.95,10%,Shipped
+5097,2024-11-19,C143,Spain,Electronics,Keyboard,2,$49.50,15%,Shipped
+5098,2024-10-07,C102,France,Furniture,Desk,2,$349.00,5%,Shipped
+5099,2024-04-10,C153,Germany,Electronics,Headphones,2,$89.99,N/A,Shipped
+5100,2024-04-09,C112,France,Electronics,Monitor,8,$219.00,5%,Shipped
+5101,2024-03-16,C105,Spain,Electronics,Headphones,2,$89.99,0%,Shipped
+5102,2024-04-19,C118,France,Furniture,Desk,1,$349.00,10%,Shipped
+5103,2024-11-19,C109,Spain,Electronics,Keyboard,1,$49.50,0%,Shipped
+5104,2024-04-22,C105,Italy,Office,Stapler,7,$12.99,N/A,Shipped
+5105,2024-06-28,C112,Germany,Furniture,Desk,7,$349.00,15%,Returned
+5106,2024-03-21,C111,Germany,Electronics,Headphones,7,$89.99,0%,Shipped
+5107,2024-12-19,C158,Spain,Office,Pens (10),8,$7.25,5%,Shipped
+5108,2024-11-10,C117,France,Office,Notebook,6,$4.50,0%,Shipped
+5109,2024-01-14,C134,Germany,Office,Stapler,1,$12.99,0%,Shipped
+5110,2024-10-16,C136,France,Electronics,Monitor,5,$219.00,5%,Shipped
+5111,2024-04-07,C130,Netherlands,Furniture,Chair,5,$189.90,10%,Shipped
+5112,2024-01-18,C112,France,Furniture,Desk,5,$349.00,N/A,Shipped
+5113,2024-05-13,C159,Italy,Office,Notebook,6,$4.50,0%,Shipped
+5114,2024-08-25,C122,Germany,Electronics,Headphones,8,$89.99,N/A,Shipped
+5115,2024-08-07,C143,Italy,Office,Pens (10),3,$7.25,0%,Shipped
+5116,2024-05-17,C110,Spain,Furniture,Desk,1,$349.00,15%,Shipped
+5117,2024-06-26,C148,Netherlands,Furniture,Lamp,5,$39.95,0%,Shipped
+5118,2024-01-27,C109,Italy,Furniture,Chair,6,$189.90,5%,Shipped
+5119,2024-10-13,C115,France,Office,Notebook,4,$4.50,5%,Shipped
+5120,2024-10-13,C157,Spain,Furniture,Chair,4,$189.90,15%,Shipped
+5121,2024-10-30,C129,Italy,Electronics,Monitor,6,$219.00,N/A,Shipped
+5122,2024-09-20,C148,Italy,Electronics,Keyboard,5,$49.50,5%,Shipped
+5123,2024-01-16,C154,France,Office,Pens (10),7,$7.25,10%,Shipped
+5124,2024-08-27,C112,Italy,Electronics,Keyboard,1,$49.50,10%,Shipped
+5125,2024-02-14,C131,Spain,Electronics,Monitor,1,$219.00,5%,Shipped
+5126,2024-10-23,C119,Spain,Office,Notebook,7,$4.50,15%,Shipped
+5127,2024-09-02,C121,France,Electronics,Headphones,4,$89.99,10%,Shipped
+5128,2024-10-27,C110,Spain,Electronics,Webcam,7,$64.25,10%,Cancelled
+5129,2024-03-18,C128,France,Office,Pens (10),1,$7.25,N/A,Shipped
+5130,2024-01-21,C118,France,Furniture,Chair,8,$189.90,0%,Shipped
+5131,2024-06-13,C157,Netherlands,Furniture,Lamp,8,$39.95,0%,Shipped
+5132,2024-04-01,C153,Italy,Office,Notebook,2,$4.50,0%,Returned
+5133,2024-12-11,C152,Netherlands,Furniture,Desk,6,$349.00,0%,Shipped
+5134,2024-03-09,C157,Germany,Office,Pens (10),1,$7.25,5%,Shipped
+5135,2024-09-20,C148,Germany,Furniture,Chair,1,$189.90,15%,Shipped
+5136,2024-08-28,C103,Germany,Office,Notebook,3,$4.50,5%,Shipped
+5137,2024-06-15,C153,Spain,Electronics,Keyboard,7,$49.50,0%,Cancelled
+5138,2024-08-18,C111,Netherlands,Furniture,Desk,3,$349.00,0%,Shipped
+5139,2024-12-11,C115,Germany,Office,Notebook,4,$4.50,N/A,Shipped
+5140,2024-09-10,C149,Italy,Electronics,Monitor,2,$219.00,N/A,Returned
+5141,2024-12-05,C124,France,Electronics,Keyboard,4,$49.50,N/A,Shipped
+5142,2024-08-11,C113,Netherlands,Furniture,Desk,8,$349.00,15%,Shipped
+5143,2024-02-13,C116,Italy,Office,Notebook,6,$4.50,15%,Shipped
+5144,2024-11-02,C106,Italy,Furniture,Lamp,3,$39.95,0%,Shipped
+5145,2024-11-07,C119,France,Electronics,Headphones,3,$89.99,N/A,Returned
+5146,2024-08-31,C126,Italy,Furniture,Chair,6,$189.90,10%,Shipped
+5147,2024-03-02,C118,Italy,Electronics,Monitor,2,$219.00,N/A,Shipped
+5148,2024-01-24,C143,Spain,Electronics,Headphones,7,$89.99,0%,Returned
+5149,2024-12-20,C110,Italy,Electronics,Headphones,4,$89.99,10%,Shipped
+5150,2024-02-16,C140,Spain,Electronics,Headphones,2,$89.99,5%,Shipped
+5151,2024-05-03,C158,Spain,Office,Stapler,2,$12.99,15%,Returned
+5152,2024-08-30,C151,Spain,Furniture,Lamp,6,$39.95,0%,Shipped
+5153,2024-07-09,C123,Germany,Office,Notebook,4,$4.50,N/A,Returned
+5154,2024-05-26,C105,Spain,Electronics,Keyboard,7,$49.50,10%,Shipped
+5155,2024-01-10,C129,Spain,Office,Pens (10),5,$7.25,N/A,Shipped
+5156,2024-05-07,C103,Spain,Electronics,Keyboard,7,$49.50,15%,Shipped
+5157,2024-04-23,C122,Italy,Furniture,Lamp,2,$39.95,10%,Shipped
+5158,2024-09-06,C122,Italy,Office,Pens (10),7,$7.25,10%,Shipped
+5159,2024-11-12,C101,Netherlands,Furniture,Desk,7,$349.00,10%,Shipped
+5160,2024-04-01,C104,Germany,Furniture,Lamp,7,$39.95,0%,Cancelled
+5161,2024-09-09,C142,France,Furniture,Desk,8,$349.00,0%,Returned
+5162,2024-10-10,C113,Spain,Electronics,Webcam,6,$64.25,5%,Shipped
+5163,2024-04-10,C134,Netherlands,Electronics,Webcam,1,$64.25,5%,Shipped
+5164,2024-08-27,C117,Spain,Office,Stapler,2,$12.99,0%,Returned
+5165,2024-10-26,C122,Netherlands,Office,Pens (10),6,$7.25,10%,Cancelled
+5166,2024-10-07,C129,France,Electronics,Headphones,1,$89.99,5%,Shipped
+5167,2024-09-13,C147,France,Electronics,Monitor,2,$219.00,0%,Shipped
+5168,2024-07-30,C160,Germany,Office,Pens (10),4,$7.25,5%,Shipped
+5169,2024-01-19,C118,Italy,Electronics,Monitor,7,$219.00,15%,Cancelled
+5170,2024-08-21,C117,Italy,Electronics,Headphones,1,$89.99,N/A,Shipped
+5171,2024-07-19,C132,Netherlands,Office,Notebook,4,$4.50,15%,Shipped
+5172,2024-08-13,C142,Italy,Furniture,Chair,1,$189.90,5%,Shipped
+5173,2024-06-11,C110,France,Office,Pens (10),8,$7.25,0%,Shipped
+5174,2024-10-19,C121,Spain,Office,Notebook,8,$4.50,5%,Shipped
+5175,2024-07-24,C132,Netherlands,Office,Pens (10),3,$7.25,10%,Shipped
+5176,2024-04-19,C156,Spain,Electronics,Headphones,2,$89.99,5%,Shipped
+5177,2024-08-05,C151,Germany,Furniture,Chair,3,$189.90,10%,Returned
+5178,2024-01-19,C129,Germany,Electronics,Headphones,4,$89.99,N/A,Returned
+5179,2024-07-29,C134,Netherlands,Electronics,Headphones,4,$89.99,5%,Shipped
+5180,2024-11-26,C112,Germany,Furniture,Lamp,8,$39.95,5%,Shipped
+5181,2024-03-07,C120,Italy,Furniture,Lamp,1,$39.95,0%,Returned
+5182,2024-09-22,C117,Spain,Office,Stapler,8,$12.99,15%,Shipped
+5183,2024-11-29,C140,France,Office,Pens (10),4,$7.25,15%,Shipped
+5184,2024-06-12,C115,Spain,Furniture,Desk,6,$349.00,15%,Shipped
+5185,2024-02-25,C145,Spain,Office,Stapler,2,$12.99,N/A,Shipped
+5186,2024-06-04,C144,Germany,Electronics,Headphones,8,$89.99,0%,Shipped
+5187,2024-07-09,C158,Germany,Furniture,Chair,4,$189.90,15%,Shipped
+5188,2024-09-28,C123,France,Furniture,Chair,7,$189.90,0%,Shipped
+5189,2024-04-10,C124,Spain,Office,Pens (10),3,$7.25,N/A,Shipped
+5190,2024-03-29,C123,Germany,Furniture,Desk,2,$349.00,5%,Shipped
+5191,2024-09-29,C152,Italy,Office,Stapler,6,$12.99,15%,Shipped
+5192,2024-03-07,C116,Germany,Office,Pens (10),6,$7.25,0%,Shipped
+5193,2024-10-10,C129,Germany,Office,Notebook,7,$4.50,0%,Shipped
+5194,2024-07-27,C110,Spain,Furniture,Chair,5,$189.90,N/A,Shipped
+5195,2024-03-06,C139,Germany,Electronics,Monitor,5,$219.00,5%,Shipped
+5196,2024-02-09,C129,Netherlands,Office,Notebook,2,$4.50,0%,Shipped
+5197,2024-12-04,C135,Germany,Office,Notebook,3,$4.50,10%,Cancelled
+5198,2024-03-05,C158,Spain,Furniture,Desk,3,$349.00,N/A,Shipped
+5199,2024-05-09,C132,Netherlands,Electronics,Headphones,7,$89.99,10%,Shipped
+5200,2024-07-01,C146,Germany,Electronics,Keyboard,8,$49.50,0%,Shipped
+5201,2024-12-29,C107,Netherlands,Electronics,Headphones,6,$89.99,15%,Returned
+5202,2024-04-01,C153,Spain,Furniture,Lamp,2,$39.95,10%,Shipped
+5203,2024-04-01,C125,Italy,Office,Pens (10),5,$7.25,0%,Shipped
+5204,2024-02-01,C145,Italy,Office,Notebook,7,$4.50,10%,Shipped
+5205,2024-01-10,C126,Germany,Office,Pens (10),4,$7.25,10%,Shipped
+5206,2024-10-02,C102,Spain,Office,Notebook,1,$4.50,N/A,Shipped
+5207,2024-07-11,C106,Netherlands,Furniture,Desk,6,$349.00,10%,Shipped
+5208,2024-09-17,C105,Spain,Office,Notebook,6,$4.50,N/A,Returned
+5209,2024-01-06,C121,Spain,Office,Notebook,2,$4.50,10%,Shipped
+5210,2024-04-01,C153,Germany,Furniture,Desk,6,$349.00,15%,Shipped
+5211,2024-02-18,C151,Netherlands,Electronics,Monitor,7,$219.00,5%,Returned
+5212,2024-07-04,C158,Spain,Electronics,Monitor,1,$219.00,0%,Shipped
+5213,2024-10-20,C105,Netherlands,Office,Notebook,3,$4.50,15%,Returned
+5214,2024-02-16,C128,Spain,Furniture,Chair,3,$189.90,15%,Shipped
+5215,2024-10-13,C159,Germany,Furniture,Chair,5,$189.90,0%,Returned
+5216,2024-07-13,C108,France,Electronics,Keyboard,8,$49.50,0%,Shipped
+5217,2024-07-17,C120,Spain,Furniture,Desk,4,$349.00,N/A,Shipped
+5218,2024-06-30,C120,Germany,Office,Pens (10),8,$7.25,5%,Shipped
+5219,2024-05-15,C141,Italy,Office,Pens (10),4,$7.25,0%,Shipped
+5220,2024-07-08,C135,Germany,Furniture,Lamp,5,$39.95,15%,Shipped
+5221,2024-09-18,C107,France,Office,Stapler,8,$12.99,15%,Shipped
+5222,2024-02-28,C144,Netherlands,Office,Notebook,8,$4.50,15%,Cancelled
+5223,2024-10-20,C117,Germany,Electronics,Monitor,4,$219.00,10%,Shipped
+5224,2024-11-17,C140,Italy,Furniture,Chair,1,$189.90,10%,Returned
+5225,2024-09-22,C108,Italy,Office,Stapler,7,$12.99,15%,Shipped
+5226,2024-11-05,C154,Italy,Furniture,Desk,7,$349.00,5%,Cancelled
+5227,2024-10-05,C111,Netherlands,Electronics,Keyboard,3,$49.50,10%,Shipped
+5228,2024-08-28,C152,Germany,Electronics,Monitor,3,$219.00,N/A,Shipped
+5229,2024-07-11,C106,France,Office,Stapler,8,$12.99,N/A,Shipped
+5230,2024-08-27,C125,Germany,Electronics,Keyboard,7,$49.50,10%,Shipped
+5231,2024-05-22,C131,Spain,Furniture,Lamp,6,$39.95,N/A,Shipped
+5232,2024-03-26,C126,France,Furniture,Desk,1,$349.00,N/A,Shipped
+5233,2024-09-20,C108,Spain,Office,Stapler,2,$12.99,5%,Shipped
+5234,2024-02-19,C111,France,Office,Notebook,8,$4.50,N/A,Cancelled
+5235,2024-11-23,C133,Netherlands,Furniture,Desk,2,$349.00,N/A,Shipped
+5236,2024-10-25,C115,Italy,Furniture,Desk,6,$349.00,15%,Shipped
+5237,2024-03-18,C157,Netherlands,Furniture,Chair,6,$189.90,0%,Returned
+5238,2024-05-19,C125,Spain,Electronics,Headphones,2,$89.99,15%,Shipped
+5239,2024-10-23,C119,Italy,Office,Stapler,6,$12.99,15%,Shipped
+5240,2024-08-18,C117,Germany,Office,Stapler,3,$12.99,0%,Shipped
+Total,,,,,,,,,

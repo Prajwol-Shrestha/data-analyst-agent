@@ -18,6 +18,7 @@ import {
   TableIcon,
   UploadIcon,
 } from "@/components/icons";
+import type { AgentEvent } from "@/lib/agent";
 import type { Dataset, Message, Step } from "@/lib/types";
 
 type Assistant = Extract<Message, { role: "assistant" }>;
@@ -39,12 +40,16 @@ export function Chat({ ds }: { ds: Dataset }) {
   const [tab, setTab] = useState<Tab>("dataset");
   const [sheetOpen, setSheetOpen] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
+  const inFlight = useRef<AbortController | null>(null);
   const last = messages.at(-1);
   const busy = last?.role === "assistant" && !!last.pending;
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
+
+  // Leaving the page cancels the request, which stops the agent on the server too.
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   function select(msg: number, step: number, s: Step, to?: Tab) {
     setSel({ msg, step });
@@ -53,16 +58,70 @@ export function Chat({ ds }: { ds: Dataset }) {
     if (window.matchMedia("(max-width: 1023px)").matches) setSheetOpen(true);
   }
 
-  function ask(question: string) {
+  async function ask(question: string) {
     const q = question.trim();
     if (!q || busy) return;
     setInput("");
-    // TODO: POST to the chat route and append steps/text from the SSE stream; select each new step.
-    setMessages((ms) => [
-      ...ms,
-      { role: "user", content: q },
-      { role: "assistant", content: "", steps: [], error: "The agent isn't connected yet." },
-    ]);
+
+    // Earlier turns go back as plain text; failed or empty answers add nothing useful.
+    const history = messages
+      .filter((m) => m.role === "user" || (m.content && !m.error))
+      .map((m) => ({ role: m.role, content: m.content }));
+    const msg = messages.length + 1;
+    let stepCount = 0;
+    setMessages((ms) => [...ms, { role: "user", content: q }, { role: "assistant", content: "", steps: [], pending: true }]);
+    const patch = (fn: (m: Assistant) => Assistant) =>
+      setMessages((ms) => [...ms.slice(0, -1), fn(ms.at(-1) as Assistant)]);
+
+    // A stream that closes without "done" or "error" was cut off (timeout, dropped connection).
+    let finished = false;
+    function handle(ev: AgentEvent) {
+      if (ev.type === "done") finished = true;
+      if (ev.type === "text") patch((m) => ({ ...m, content: m.content + ev.delta }));
+      if (ev.type === "discard") patch((m) => ({ ...m, content: "" }));
+      if (ev.type === "error") {
+        finished = true;
+        patch((m) => ({ ...m, error: ev.message }));
+      }
+      if (ev.type === "step") {
+        patch((m) => ({ ...m, steps: [...m.steps, ev.step] }));
+        // Follow along in the workbench, without popping the sheet open on phones.
+        setSel({ msg, step: stepCount++ });
+        setTab(tabFor(ev.step));
+      }
+    }
+
+    const controller = new AbortController();
+    inFlight.current = controller;
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ datasetId: ds.id, messages: [...history, { role: "user", content: q }] }),
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        return patch((m) => ({ ...m, error: data.error ?? "Something went wrong. Try again." }));
+      }
+      // Events arrive as "data: {json}\n\n"; a network chunk can end mid-event, so keep the tail.
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop()!;
+        for (const p of parts) if (p.startsWith("data: ")) handle(JSON.parse(p.slice(6)));
+      }
+      if (!finished) patch((m) => ({ ...m, error: "The answer was cut off. Try again." }));
+    } catch {
+      // Aborted means the page is going away; there's no one to show an error to.
+      if (!controller.signal.aborted) patch((m) => ({ ...m, error: "Lost the connection. Try again." }));
+    } finally {
+      patch((m) => ({ ...m, pending: false }));
+    }
   }
 
   // Tabs belong to the answer, not the step: Result/SQL show the selected query (or, on the
@@ -365,7 +424,7 @@ function ViewLink({ icon, label, onClick }: { icon: React.ReactNode; label: stri
 }
 
 function meta(s: Step) {
-  if (s.tool === "run_sql") return s.error ? "Failed" : `${s.rowCount} rows · ${s.ms} ms`;
+  if (s.tool === "run_sql") return s.error ? "Failed" : `${s.rowCount?.toLocaleString()}${s.truncated ? "+" : ""} rows · ${s.ms} ms`;
   if (s.tool === "column_stats") return s.column;
   return s.chart.type === "bar" ? "Bar" : "Line";
 }
