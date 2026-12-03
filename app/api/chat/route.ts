@@ -1,4 +1,5 @@
-import { runAgent, type ChatTurn } from "@/lib/agent";
+import { runAgent, suggestQuestions, type ChatEvent, type ChatTurn } from "@/lib/agent";
+import type { Dataset } from "@/lib/types";
 import { guestToken } from "@/lib/guest";
 import { overLimit, QUESTIONS_PER_HOUR } from "@/lib/limit";
 import { getDataset } from "@/lib/load";
@@ -28,24 +29,29 @@ export async function POST(request: Request) {
   }
 
   // Server-Sent Events: one "data: {json}\n\n" line per agent event, sent as soon as it happens.
-  const events = runAgent(ds, turns);
+  const events = withSuggestions(ds, turns);
   const encoder = new TextEncoder();
   const send = (c: ReadableStreamDefaultController, ev: unknown) => c.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
 
+  // Set on cancel. An event that was already on its way then has nowhere to go.
+  let cancelled = false;
   const stream = new ReadableStream({
     async pull(controller) {
       try {
         const { value, done } = await events.next();
+        if (cancelled) return;
         if (done) return controller.close();
         send(controller, value);
       } catch (e) {
+        if (cancelled) return;
         console.error("chat: agent crashed", e);
         send(controller, { type: "error", message: "Something went wrong. Try again." });
         controller.close();
       }
     },
-    // The user closed the tab or navigated away: stop the loop instead of finishing for no one.
+    // Stop was pressed, or the tab closed: stop the loop instead of finishing for no one.
     async cancel() {
+      cancelled = true;
       await events.return(undefined);
     },
   });
@@ -53,6 +59,21 @@ export async function POST(request: Request) {
   return new Response(stream, {
     headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform" },
   });
+}
+
+// The agent's events, then follow-up questions after "done", so the answer counts as finished
+// without waiting for them.
+async function* withSuggestions(ds: Dataset, turns: ChatTurn[]): AsyncGenerator<ChatEvent> {
+  let answer = "";
+  for await (const ev of runAgent(ds, turns)) {
+    if (ev.type === "text") answer += ev.delta;
+    if (ev.type === "discard") answer = "";
+    yield ev;
+    if (ev.type === "done") {
+      const questions = await suggestQuestions(ds, [...turns, { role: "assistant", content: answer }]);
+      if (questions.length) yield { type: "suggestions", questions };
+    }
+  }
 }
 
 function parseTurns(value: unknown): ChatTurn[] | null {

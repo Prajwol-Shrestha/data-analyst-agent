@@ -16,11 +16,17 @@ export type AgentEvent =
   | { type: "done" }
   | { type: "error"; message: string };
 
-export function buildPrompt(ds: Dataset) {
-  const cut = (v: unknown) => (typeof v === "string" && v.length > 50 ? v.slice(0, 50) + "…" : v);
-  const columns = ds.columns
+// What the browser receives: the agent's events plus follow-up questions (added by the chat route).
+export type ChatEvent = AgentEvent | { type: "suggestions"; questions: string[] };
+
+const columnList = (ds: Dataset) =>
+  ds.columns
     .map((c) => `- ${c.name} (${c.type})${c.original && c.original !== c.name ? `, header "${c.original}"` : ""}${c.note ? `: ${c.note}` : ""}`)
     .join("\n");
+
+export function buildPrompt(ds: Dataset) {
+  const cut = (v: unknown) => (typeof v === "string" && v.length > 50 ? v.slice(0, 50) + "…" : v);
+  const columns = columnList(ds);
   const sample = ds.sample
     .map((r) => JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, cut(v)]))))
     .join("\n");
@@ -118,4 +124,43 @@ export async function* runAgent(ds: Dataset, history: ChatTurn[]): AsyncGenerato
   }
 
   yield { type: "error", message: empty ? "The model gave an empty answer. Try asking again." : `I couldn't finish within ${MAX_ROUNDS} steps. Try a narrower question.` };
+}
+
+// Three short questions to ask next, shown as buttons: first questions when there's no
+// conversation yet, follow-ups after an answer. Best effort: any failure gives none.
+export async function suggestQuestions(ds: Dataset, turns: ChatTurn[]): Promise<string[]> {
+  // The conversation goes in as quoted text, not as chat turns: as turns, the model answers the
+  // user's last request ("run this query...") instead of suggesting questions.
+  const conversation = turns.map((t) => `${t.role === "user" ? "User" : "Analyst"}: ${t.content}`).join("\n\n");
+  const task = turns.length
+    ? `Here is the conversation so far:\n\n${conversation}\n\nSuggest 3 follow-up questions the user might ask next. Don't repeat questions already asked.`
+    : "Suggest 3 good first questions to ask about this data: one overview, one comparison, one trend or ranking.";
+  try {
+    const res = await groq().chat.completions.create(
+      {
+        model: MODEL,
+        reasoning_effort: "low",
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: `You suggest questions for someone exploring "${ds.fileName}" (${ds.rowCount} rows) with a data analyst. Columns:
+${columnList(ds)}
+
+Each question must be answerable from these columns alone, under 12 words, phrased the way a person would ask (no column names in snake_case). Reply with JSON only: {"questions": ["...", "...", "..."]}`,
+          },
+          { role: "user", content: task },
+        ],
+      },
+      // Nice to have, so don't keep anyone waiting on it.
+      { timeout: 8000 },
+    );
+    const questions = JSON.parse(res.choices[0]?.message.content ?? "{}").questions;
+    if (!Array.isArray(questions)) throw new Error(`unexpected reply: ${res.choices[0]?.message.content}`);
+    const ok = questions.filter((q): q is string => typeof q === "string" && q.length > 0 && q.length <= 120);
+    return [...new Set(ok)].slice(0, 3);
+  } catch (e) {
+    console.error("agent: suggestions failed", e);
+    return [];
+  }
 }

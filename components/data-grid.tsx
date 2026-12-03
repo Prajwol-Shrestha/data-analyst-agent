@@ -5,7 +5,8 @@ const UI_ROW_CAP = 100;
 // IDs and codes shouldn't get thousand separators ("1,001").
 const isId = (col: string) => /(^|_)(id|no|code|zip)$/i.test(col);
 
-export function DataGrid({ rows, bars = false }: { rows: Row[]; bars?: boolean }) {
+// truncated: the query hit the row cap, so rows.length is the cap, not the real total.
+export function DataGrid({ rows, bars = false, truncated = false }: { rows: Row[]; bars?: boolean; truncated?: boolean }) {
   if (rows.length === 0) return <p className="px-6 py-8 text-muted">The query returned no rows.</p>;
   const cols = Object.keys(rows[0]);
   const shown = rows.slice(0, UI_ROW_CAP);
@@ -58,8 +59,26 @@ export function DataGrid({ rows, bars = false }: { rows: Row[]; bars?: boolean }
           ))}
         </tbody>
       </table>
+      {rows.length > UI_ROW_CAP && (
+        <p className="px-6 py-3 text-xs text-muted">
+          Showing the first {UI_ROW_CAP} of {truncated ? "over " : ""}
+          {rows.length.toLocaleString()} rows.{" "}
+          {truncated ? `The CSV has the first ${rows.length.toLocaleString()}.` : "The CSV has all of them."}
+        </p>
+      )}
     </div>
   );
+}
+
+// Quotes a field only when it needs it. The BOM makes Excel read the file as UTF-8.
+// Text starting with = + - @ would run as a formula in Excel, so it gets a ' in front.
+export function toCsv(rows: Row[]) {
+  const cols = Object.keys(rows[0] ?? {});
+  const field = (v: string | number | null) => {
+    const s = v === null ? "" : typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+  };
+  return "﻿" + [cols, ...rows.map((r) => cols.map((c) => r[c]))].map((line) => line.map(field).join(",")).join("\r\n");
 }
 
 const typeStyle: Record<Column["type"], string> = {

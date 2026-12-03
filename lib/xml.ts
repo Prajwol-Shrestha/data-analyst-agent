@@ -57,6 +57,7 @@ export function parseXml(text: string): Parsed {
 
 // The longest repeated element that isn't inside another repeated element: <record> wins over a
 // short <author> list next to it, and <order> wins over the <item> lists inside each order.
+// With nothing repeated, the file is one record: <orders><order>...</order></orders> gives that <order>.
 function findRecords(tree: Node): { tag: string; items: Node[] } | null {
   let best: { tag: string; items: Node[] } | null = null;
   const visit = (node: Node, tag: string) => {
@@ -68,5 +69,22 @@ function findRecords(tree: Node): { tag: string; items: Node[] } | null {
     for (const [k, v] of Object.entries(node)) visit(v, k);
   };
   visit(tree, "");
-  return best;
+  return best ?? singleRecord(tree);
+}
+
+// Walks down wrapper elements (exactly one child element, no attributes or text) to the record.
+// Stopping at anything with attributes means none get dropped: <order id="7"><customer>..</customer>
+// </order> is the record, with id and customer_* columns.
+function singleRecord(tree: Node): { tag: string; items: Node[] } | null {
+  let tag = "";
+  let node = tree;
+  for (;;) {
+    if (typeof node !== "object" || Array.isArray(node)) return null;
+    const keys = Object.keys(node);
+    const child = keys.length === 1 && !keys[0].startsWith("@_") && keys[0] !== "value" ? node[keys[0]] : undefined;
+    if (typeof child !== "object" || Array.isArray(child)) break;
+    tag = keys[0];
+    node = child;
+  }
+  return tag ? { tag, items: [node] } : null;
 }

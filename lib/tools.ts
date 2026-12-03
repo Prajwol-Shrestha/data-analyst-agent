@@ -2,10 +2,12 @@ import type { ChatCompletionTool } from "openai/resources/chat/completions";
 import { runSql } from "./run";
 import type { Cell, ChartSpec, Dataset, Row, Step } from "./types";
 
-// What the model sees from a result. The UI gets more (100 rows, full cells).
+// What the model sees from a result. The UI gets every row the query returned (up to 1,000),
+// so the CSV download is complete; the table itself shows the first 100.
 const MODEL_ROWS = 30;
 const MODEL_CELL = 200;
-const UI_ROWS = 100;
+// A chart with more points than this is unreadable anyway.
+const CHART_ROWS = 100;
 // The chart has three series colors; more lines or bars than that stop being readable.
 const MAX_SERIES = 3;
 
@@ -98,7 +100,7 @@ async function runSqlTool(reason: string, sql: unknown, ctx: ToolCtx): Promise<T
 
   ctx.lastRows = r.rows;
   return {
-    step: { tool: "run_sql", reason, sql, rows: r.rows.slice(0, UI_ROWS), rowCount: r.rows.length, truncated: r.truncated, ms: r.ms },
+    step: { tool: "run_sql", reason, sql, rows: r.rows, rowCount: r.rows.length, truncated: r.truncated, ms: r.ms },
     forModel: forModel(r.columns, r.rows, r.truncated),
   };
 }
@@ -168,7 +170,7 @@ function showChart(reason: string, args: Record<string, unknown>, ctx: ToolCtx):
     title: typeof title === "string" ? title : "",
     x,
     y,
-    rows: rows.slice(0, UI_ROWS),
+    rows: rows.slice(0, CHART_ROWS),
   };
   return { step: { tool: "show_chart", reason, chart }, forModel: "The chart is shown to the user." };
 }

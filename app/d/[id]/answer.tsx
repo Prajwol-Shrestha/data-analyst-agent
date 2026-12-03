@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Markdown } from "@/components/markdown";
-import { AlertIcon, ChartIcon, ChevronIcon, CodeIcon, QueryIcon, SearchIcon, StatsIcon, TableIcon } from "@/components/icons";
+import { AlertIcon, ArrowIcon, ChartIcon, ChevronIcon, CodeIcon, QueryIcon, SearchIcon, StatsIcon, TableIcon } from "@/components/icons";
 import type { Message, Step } from "@/lib/types";
 import type { Tab } from "./workbench";
 
@@ -22,10 +22,13 @@ export function Answer({
   m,
   selected,
   onSelect,
+  onAsk,
 }: {
   m: Assistant;
   selected: number | null;
   onSelect: (step: number, tab?: Tab) => void;
+  // Only the latest answer offers follow-ups.
+  onAsk?: (question: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const showSteps = m.pending || open;
@@ -108,6 +111,10 @@ export function Answer({
         </div>
       )}
 
+      {onAsk && !m.pending && m.suggestions?.length ? <Suggestions questions={m.suggestions} onAsk={onAsk} /> : null}
+
+      {m.stopped && <p className="text-[13px] text-muted">Stopped.</p>}
+
       {m.error && (
         <p role="alert" className="flex gap-2.5 rounded-xl bg-danger-soft px-4 py-3 text-danger">
           <AlertIcon className="mt-1 size-4 shrink-0" />
@@ -115,6 +122,24 @@ export function Answer({
         </p>
       )}
     </div>
+  );
+}
+
+export function Suggestions({ questions, onAsk }: { questions: string[]; onAsk: (q: string) => void }) {
+  return (
+    <ul className="mt-2 space-y-2">
+      {questions.map((q) => (
+        <li key={q}>
+          <button
+            onClick={() => onAsk(q)}
+            className="group flex w-full items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-left text-sm hover:border-accent"
+          >
+            <span className="flex-1">{q}</span>
+            <ArrowIcon className="size-3.5 shrink-0 text-muted group-hover:text-accent" />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

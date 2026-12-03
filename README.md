@@ -37,6 +37,9 @@ names like `customer_city`. After that it goes through the same cleaning as a CS
 The model has four tools: `run_sql`, `column_stats` (profile one column), `find_values` (look up
 how a value is actually written, so "headphones" finds "Wireless Headphones") and `show_chart`.
 
+After each answer a second, quick model call suggests three follow-up questions, and an empty chat
+starts with three suggested first questions. Any result table can be downloaded as a CSV.
+
 ## Running model-written SQL safely
 
 This was the part I spent the most time on. The model writes SQL and I run it, so I don't
@@ -94,6 +97,7 @@ You need a Supabase project and a Groq API key.
 
 ```bash
 pnpm tsx scripts/guard-check.mts                         # guard verdicts, no DB needed
+pnpm tsx scripts/xml-check.mts                           # XML flattening, no DB needed
 pnpm tsx --env-file=.env.local scripts/db-check.mts      # role can't write or see other datasets
 pnpm tsx --env-file=.env.local eval/run.mts              # ask the agent 37 questions, score them
 ```
@@ -112,4 +116,4 @@ of this project is that every number comes from your data, so I left PDF out rat
 
 - Delete old guest datasets automatically (schema, role, row and stored file)
 - Let people download their original file
-- XML files with a single record, or more than one kind of record
+- XML files with more than one kind of record

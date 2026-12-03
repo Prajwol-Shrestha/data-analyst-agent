@@ -16,7 +16,8 @@ const NUMBER = /^\s*\d+[.)]\s+/;
 function blocks(text: string): Block[] {
   const out: Block[] = [];
   let prevBlank = true;
-  for (const line of text.trim().split("\n")) {
+  // The model sometimes puts narrow no-break spaces (U+202F) between words, which squeezes them together.
+  for (const line of text.replace(/ /g, " ").trim().split("\n")) {
     if (!line.trim()) {
       prevBlank = true;
       continue;

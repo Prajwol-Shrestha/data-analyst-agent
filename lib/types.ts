@@ -48,7 +48,9 @@ export type Message =
       content: string;
       steps: Step[];
       chart?: ChartSpec;
+      suggestions?: string[];
       error?: string;
+      stopped?: boolean;
       pending?: boolean;
     };
 

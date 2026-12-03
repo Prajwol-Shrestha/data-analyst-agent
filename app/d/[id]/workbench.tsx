@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Chart } from "@/components/chart";
-import { ColumnList, DataGrid } from "@/components/data-grid";
-import { CheckIcon, CopyIcon } from "@/components/icons";
-import type { Dataset, Step } from "@/lib/types";
+import { ColumnList, DataGrid, toCsv } from "@/components/data-grid";
+import { CheckIcon, CopyIcon, DownloadIcon } from "@/components/icons";
+import type { Dataset, Row, Step } from "@/lib/types";
 import { TOOL } from "./answer";
 
 export type Tab = "dataset" | "result" | "sql" | "chart";
@@ -80,12 +80,12 @@ export function Workbench({
       <div className="flex min-h-0 flex-1 flex-col">
         {active === "chart" && chartStep && chart ? (
           <>
-            <StepHeader n={chartIdx + 1} step={chartStep} />
+            <StepHeader n={chartIdx + 1} step={chartStep} file={ds.fileName} />
             <Chart chart={chart} />
           </>
         ) : active !== "dataset" && dataStep ? (
           <>
-            <StepHeader n={dataIdx + 1} step={dataStep} />
+            <StepHeader n={dataIdx + 1} step={dataStep} file={ds.fileName} />
             <Bench tab={active} step={dataStep} />
           </>
         ) : (
@@ -96,17 +96,44 @@ export function Workbench({
   );
 }
 
-function StepHeader({ n, step }: { n: number; step: Step }) {
+function StepHeader({ n, step, file }: { n: number; step: Step; file: string }) {
   const failed = step.tool === "run_sql" && !!step.error;
+  const rows = stepRows(step);
   return (
-    <div className="shrink-0 border-b border-line px-6 py-4">
-      <p className="text-xs font-medium text-muted">
-        Step {n} · {TOOL[step.tool].label}
-        {failed && <span className="text-danger"> · failed</span>}
-      </p>
-      <p className="mt-1 text-[15px]">{step.reason}</p>
+    <div className="flex shrink-0 items-start gap-4 border-b border-line px-6 py-4">
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-muted">
+          Step {n} · {TOOL[step.tool].label}
+          {failed && <span className="text-danger"> · failed</span>}
+        </p>
+        <p className="mt-1 text-[15px]">{step.reason}</p>
+      </div>
+      {rows?.length ? (
+        <button
+          onClick={() => download(rows, `${file.replace(/\.\w+$/, "")}-step-${n}.csv`)}
+          title={step.tool === "run_sql" && step.truncated ? "The query stopped at 1,000 rows, so the file has those." : undefined}
+          className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-[13px] font-medium hover:border-accent hover:text-accent"
+        >
+          <DownloadIcon className="size-3.5" />
+          CSV
+        </button>
+      ) : null}
     </div>
   );
+}
+
+function stepRows(step: Step): Row[] | undefined {
+  if (step.tool === "run_sql") return step.rows;
+  if (step.tool === "find_values") return step.values;
+  if (step.tool === "show_chart") return step.chart.rows;
+}
+
+function download(rows: Row[], name: string) {
+  const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: "text/csv" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  a.click();
+  // Safari can still be reading the blob right after click().
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function Bench({ tab, step }: { tab: Tab; step: Step }) {
@@ -122,7 +149,7 @@ function Bench({ tab, step }: { tab: Tab; step: Step }) {
         </p>
       </div>
     ) : (
-      <DataGrid rows={step.rows ?? []} bars />
+      <DataGrid rows={step.rows ?? []} bars truncated={step.truncated} />
     );
   }
 
@@ -164,6 +191,19 @@ function DatasetView({ ds }: { ds: Dataset }) {
           <ColumnList columns={ds.columns} />
         </div>
       </section>
+      {ds.cleaning.length > 0 && (
+        <section className="border-t border-line px-6 pt-5 pb-6">
+          <h3 className="mb-3 font-semibold">What we cleaned</h3>
+          <ul className="max-w-2xl space-y-2 text-sm">
+            {ds.cleaning.map((c) => (
+              <li key={c} className="flex gap-2.5">
+                <CheckIcon className="mt-0.5 size-4 shrink-0 text-accent" />
+                <span>{c}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="border-t border-line pt-5">
         <h3 className="mb-3 px-6 font-semibold">Sample rows</h3>
         <DataGrid rows={ds.sample} />

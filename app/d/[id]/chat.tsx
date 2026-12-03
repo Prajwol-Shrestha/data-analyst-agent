@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { AlertIcon, FileIcon, SendIcon, UploadIcon } from "@/components/icons";
-import type { AgentEvent } from "@/lib/agent";
+import { Suspense, use, useEffect, useRef, useState } from "react";
+import { AlertIcon, FileIcon, SendIcon, SparkIcon, StopIcon, TableIcon, UploadIcon } from "@/components/icons";
+import type { ChatEvent } from "@/lib/agent";
 import type { Dataset, Message, Step } from "@/lib/types";
-import { Answer, type Assistant } from "./answer";
+import { Answer, type Assistant, Suggestions } from "./answer";
 import { type Tab, tabFor, Workbench } from "./workbench";
 
 // Which step of which answer the workbench shows.
 type Sel = { msg: number; step: number };
 
-export function Chat({ ds }: { ds: Dataset }) {
+export function Chat({ ds, starters }: { ds: Dataset; starters: Promise<string[]> }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sel, setSel] = useState<Sel | null>(null);
@@ -43,20 +43,26 @@ export function Chat({ ds }: { ds: Dataset }) {
 
     // Earlier turns go back as plain text; failed or empty answers add nothing useful.
     const history = messages
-      .filter((m) => m.role === "user" || (m.content && !m.error))
+      .filter((m) => m.role === "user" || (m.content && !m.error && !m.stopped))
       .map((m) => ({ role: m.role, content: m.content }));
     const msg = messages.length + 1;
     let stepCount = 0;
     setMessages((ms) => [...ms, { role: "user", content: q }, { role: "assistant", content: "", steps: [], pending: true }]);
+    // By index, not "the last message": suggestions can arrive after the next question was sent.
     const patch = (fn: (m: Assistant) => Assistant) =>
-      setMessages((ms) => [...ms.slice(0, -1), fn(ms.at(-1) as Assistant)]);
+      setMessages((ms) => ms.map((m, i) => (i === msg ? fn(m as Assistant) : m)));
 
     // A stream that closes without "done" or "error" was cut off (timeout, dropped connection).
     let finished = false;
-    function handle(ev: AgentEvent) {
-      if (ev.type === "done") finished = true;
+    function handle(ev: ChatEvent) {
+      // Done means the answer is complete; follow-up suggestions may still come after it.
+      if (ev.type === "done") {
+        finished = true;
+        patch((m) => ({ ...m, pending: false }));
+      }
       if (ev.type === "text") patch((m) => ({ ...m, content: m.content + ev.delta }));
       if (ev.type === "discard") patch((m) => ({ ...m, content: "" }));
+      if (ev.type === "suggestions") patch((m) => ({ ...m, suggestions: ev.questions }));
       if (ev.type === "error") {
         finished = true;
         patch((m) => ({ ...m, error: ev.message }));
@@ -85,8 +91,9 @@ export function Chat({ ds }: { ds: Dataset }) {
       await readEvents(res.body, handle);
       if (!finished) patch((m) => ({ ...m, error: "The answer was cut off. Try again." }));
     } catch {
-      // Aborted means the page is going away; there's no one to show an error to.
-      if (!controller.signal.aborted) patch((m) => ({ ...m, error: "Lost the connection. Try again." }));
+      // After "done" only the suggestions were still coming; the answer itself is fine.
+      // Aborted: the Stop button, or the page going away (then nobody sees this).
+      if (!finished) patch((m) => (controller.signal.aborted ? { ...m, stopped: true } : { ...m, error: "Lost the connection. Try again." }));
     } finally {
       patch((m) => ({ ...m, pending: false }));
     }
@@ -106,9 +113,20 @@ export function Chat({ ds }: { ds: Dataset }) {
         <span className="hidden shrink-0 rounded-full bg-subtle px-2.5 py-0.5 text-xs text-muted sm:inline">
           {ds.rowCount.toLocaleString()} rows · {ds.columns.length} columns
         </span>
+        <button
+          onClick={() => {
+            setSel(null);
+            setTab("dataset");
+            setSheetOpen(true);
+          }}
+          aria-label="Show columns"
+          className="ml-auto grid size-9 shrink-0 place-items-center rounded-lg border border-line hover:bg-subtle lg:hidden"
+        >
+          <TableIcon className="size-4" />
+        </button>
         <Link
           href="/"
-          className="ml-auto flex shrink-0 items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:bg-subtle"
+          className="flex shrink-0 items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:bg-subtle"
         >
           <UploadIcon className="size-4" />
           <span className="hidden sm:inline">New dataset</span>
@@ -120,7 +138,7 @@ export function Chat({ ds }: { ds: Dataset }) {
         <section className="flex w-full min-w-0 flex-col bg-bg lg:w-[27rem] lg:shrink-0 lg:border-r lg:border-line">
           <div className="flex-1 overflow-y-auto px-5 py-6">
             {messages.length === 0 ? (
-              <Welcome ds={ds} />
+              <Welcome ds={ds} starters={starters} onAsk={ask} />
             ) : (
               <div className="space-y-4">
                 {messages.map((m, i) =>
@@ -136,6 +154,7 @@ export function Chat({ ds }: { ds: Dataset }) {
                       m={m}
                       selected={sel?.msg === i ? sel.step : null}
                       onSelect={(j, to) => select(i, j, m.steps[j], to)}
+                      onAsk={i === messages.length - 1 ? ask : undefined}
                     />
                   ),
                 )}
@@ -167,13 +186,24 @@ export function Chat({ ds }: { ds: Dataset }) {
                 aria-label="Question"
                 className="field-sizing-content max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 outline-none placeholder:text-muted"
               />
-              <button
-                disabled={busy || !input.trim()}
-                aria-label="Send"
-                className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-surface transition-opacity hover:opacity-90 disabled:bg-subtle disabled:text-muted"
-              >
-                <SendIcon className="size-4" />
-              </button>
+              {busy ? (
+                <button
+                  type="button"
+                  onClick={() => inFlight.current?.abort()}
+                  aria-label="Stop"
+                  className="grid size-9 shrink-0 place-items-center rounded-lg bg-fg text-surface hover:opacity-90"
+                >
+                  <StopIcon className="size-3.5" />
+                </button>
+              ) : (
+                <button
+                  disabled={!input.trim()}
+                  aria-label="Send"
+                  className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-surface transition-opacity hover:opacity-90 disabled:bg-subtle disabled:text-muted"
+                >
+                  <SendIcon className="size-4" />
+                </button>
+              )}
             </div>
             <p className="mt-2 hidden text-center text-xs text-muted sm:block">Enter to send · Shift + Enter for a new line</p>
           </form>
@@ -194,7 +224,7 @@ export function Chat({ ds }: { ds: Dataset }) {
   );
 }
 
-function Welcome({ ds }: { ds: Dataset }) {
+function Welcome({ ds, starters, onAsk }: { ds: Dataset; starters: Promise<string[]>; onAsk: (q: string) => void }) {
   const flagged = ds.columns.filter((c) => c.note);
   return (
     <div>
@@ -223,13 +253,35 @@ function Welcome({ ds }: { ds: Dataset }) {
           </p>
         </div>
       )}
+
+      <p className="mt-8 flex items-center gap-1.5 text-[13px] font-medium text-muted">
+        <SparkIcon className="size-3.5" />
+        Try asking
+      </p>
+      <Suspense
+        fallback={
+          <div className="mt-2 space-y-2" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-10 animate-pulse rounded-lg bg-subtle" />
+            ))}
+          </div>
+        }
+      >
+        <Starters starters={starters} onAsk={onAsk} />
+      </Suspense>
     </div>
   );
 }
 
+function Starters({ starters, onAsk }: { starters: Promise<string[]>; onAsk: (q: string) => void }) {
+  const questions = use(starters);
+  if (!questions.length) return <p className="mt-2 text-sm text-muted">Ask anything about this data.</p>;
+  return <Suggestions questions={questions} onAsk={onAsk} />;
+}
+
 // Server-Sent Events arrive as "data: {json}\n\n". A network chunk can end mid-event, so the
 // unfinished tail waits in the buffer for the next chunk.
-async function readEvents(body: NonNullable<Response["body"]>, onEvent: (ev: AgentEvent) => void) {
+async function readEvents(body: NonNullable<Response["body"]>, onEvent: (ev: ChatEvent) => void) {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
