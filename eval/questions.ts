@@ -29,6 +29,9 @@ export const EVAL: Record<string, Question[]> = {
     },
     { q: "Which product sold the most units, and how many units?", sql: "select product, sum(qty) from data group by 1 order by 2 desc limit 1" },
     { q: "How many different customers placed orders?", sql: "select count(distinct customer) from data" },
+    // The user's words differ from the stored value ("Pens (10)", "Headphones"): a guessed filter finds 0 rows.
+    { q: "How many packs of pens were sold?", sql: "select sum(qty) from data where product = 'Pens (10)'" },
+    { q: "How many headphone units were sold?", sql: "select sum(qty) from data where product = 'Headphones'" },
     { q: "Show the number of orders per category as a bar chart.", kind: "chart" },
     { q: "What is the profit margin on chairs?", kind: "refuse" },
   ],
@@ -69,6 +72,8 @@ export const EVAL: Record<string, Question[]> = {
       sql: "select trim(to_char(date, 'Month')) from data where city = 'Oslo' group by 1 order by sum(rain_mm) desc nulls last limit 1",
     },
     { q: "How many sunny days did Madrid have?", sql: "select count(*) from data where city = 'Madrid' and condition = 'Sunny'" },
+    // Stored as "Rain" and "Heavy rain"; there is no "Rainy".
+    { q: "On how many days was Oslo's weather rainy (any kind of rain)?", sql: "select count(*) from data where city = 'Oslo' and condition ilike '%rain%'" },
     { q: "Which city recorded the single coldest temperature?", sql: "select city from data where temp_c is not null order by temp_c limit 1" },
     { q: "Show the average temperature per month for each city as a line chart.", kind: "chart" },
     { q: "What will the temperature be in Oslo next week?", kind: "refuse" },

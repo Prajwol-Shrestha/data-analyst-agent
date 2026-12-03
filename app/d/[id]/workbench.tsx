@@ -126,6 +126,16 @@ function Bench({ tab, step }: { tab: Tab; step: Step }) {
     );
   }
 
+  if (step.tool === "find_values") {
+    return step.values.length ? (
+      <DataGrid rows={step.values} bars />
+    ) : (
+      <p className="px-6 py-5 text-sm text-muted">
+        No value in <span className="font-mono">{step.column}</span> contains “{step.search}”.
+      </p>
+    );
+  }
+
   if (step.tool === "column_stats") {
     return (
       <div className="px-6 py-5">

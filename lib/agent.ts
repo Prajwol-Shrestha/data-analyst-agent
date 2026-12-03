@@ -36,6 +36,7 @@ ${sample}
 Rules:
 - Write Postgres SQL against the table data only, with no schema prefix. One SELECT per run_sql call.
 - Every number in your answer must come from a tool result in this conversation. Do arithmetic in SQL, not in your head.
+- Before filtering on a text value the user mentioned (a product, place, category...), check how it's written with find_values. Never conclude something doesn't exist from a filter you guessed.
 - A text column with a note ("% not numeric", "% not a date") holds mixed values. Check it with column_stats, then filter or cast in SQL.
 - When a comparison or trend is easier to see as a chart, call show_chart after the query that produced the numbers.
 - If the question needs something the columns don't hold (costs, profit, people's attributes, the future), say the data can't answer it. Don't swap in a different measure.

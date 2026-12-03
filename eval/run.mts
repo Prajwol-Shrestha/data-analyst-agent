@@ -2,6 +2,7 @@
 // pnpm tsx --env-file=.env.local eval/run.mts            all datasets
 // pnpm tsx --env-file=.env.local eval/run.mts weather    one dataset
 // pnpm tsx --env-file=.env.local eval/run.mts --refs     only print the answer keys (no model calls)
+// pnpm tsx --env-file=.env.local eval/run.mts --q=rain   only questions containing "rain"
 import { readFileSync } from "node:fs";
 import { runAgent } from "../lib/agent";
 import { parseCsv } from "../lib/csv";
@@ -14,7 +15,8 @@ import { EVAL, type Question } from "./questions";
 const args = process.argv.slice(2);
 const refsOnly = args.includes("--refs");
 const only = args.find((a) => !a.startsWith("--"));
-const files = Object.keys(EVAL).filter((f) => !only || f.startsWith(only));
+const match = args.find((a) => a.startsWith("--q="))?.slice(4).toLowerCase() ?? "";
+const files = Object.keys(EVAL).filter((f) => (!only || f.startsWith(only)) && EVAL[f].some((q) => q.q.toLowerCase().includes(match)));
 
 const REFUSAL = /can(no|['’])t|unable|doesn['’]?t (contain|include|have|provide)|does not (contain|include|have|provide)|not (available|included|in the data)|no (information|data)/i;
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
@@ -37,7 +39,7 @@ for (const file of files) {
   try {
     const ds = (await getDataset(id, "eval"))!;
     console.log(`\n=== ${file} (${ds.rowCount} rows)`);
-    for (const question of EVAL[file]) {
+    for (const question of EVAL[file].filter((q) => q.q.toLowerCase().includes(match))) {
       const expected = question.sql ? await answerKey(ds, question.sql) : [];
       if (refsOnly) {
         console.log(`  ${question.q}\n    → ${question.kind ?? JSON.stringify(expected)}`);
@@ -147,6 +149,12 @@ function found(v: Cell, answer: string) {
 
 function stepNumbers(s: Step): number[] {
   const cells: Cell[] =
-    s.tool === "run_sql" ? (s.rows ?? []).flatMap(Object.values) : s.tool === "column_stats" ? Object.values(s.stats) : s.chart.rows.flatMap(Object.values);
+    s.tool === "run_sql"
+      ? (s.rows ?? []).flatMap(Object.values)
+      : s.tool === "column_stats"
+        ? Object.values(s.stats)
+        : s.tool === "find_values"
+          ? s.values.flatMap(Object.values)
+          : s.chart.rows.flatMap(Object.values);
   return cells.flatMap((c) => (typeof c === "number" ? [c] : typeof c === "string" ? numbersIn(c).map((n) => n.value) : []));
 }

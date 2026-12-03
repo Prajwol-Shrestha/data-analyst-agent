@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Markdown } from "@/components/markdown";
-import { AlertIcon, ChartIcon, ChevronIcon, CodeIcon, QueryIcon, StatsIcon, TableIcon } from "@/components/icons";
+import { AlertIcon, ChartIcon, ChevronIcon, CodeIcon, QueryIcon, SearchIcon, StatsIcon, TableIcon } from "@/components/icons";
 import type { Message, Step } from "@/lib/types";
 import type { Tab } from "./workbench";
 
@@ -12,6 +12,7 @@ export type Assistant = Extract<Message, { role: "assistant" }>;
 export const TOOL = {
   run_sql: { label: "Query", Icon: QueryIcon },
   column_stats: { label: "Column check", Icon: StatsIcon },
+  find_values: { label: "Value lookup", Icon: SearchIcon },
   show_chart: { label: "Chart", Icon: ChartIcon },
 } as const;
 
@@ -132,5 +133,6 @@ function ViewLink({ icon, label, onClick }: { icon: React.ReactNode; label: stri
 function meta(s: Step) {
   if (s.tool === "run_sql") return s.error ? "Failed" : `${s.rowCount?.toLocaleString()}${s.truncated ? "+" : ""} rows · ${s.ms} ms`;
   if (s.tool === "column_stats") return s.column;
+  if (s.tool === "find_values") return `"${s.search}" in ${s.column} · ${s.values.length} found`;
   return s.chart.type === "bar" ? "Bar" : "Line";
 }

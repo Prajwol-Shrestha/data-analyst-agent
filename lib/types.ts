@@ -38,6 +38,7 @@ export type Step =
       error?: string;
     }
   | { tool: "column_stats"; reason: string; column: string; stats: Row }
+  | { tool: "find_values"; reason: string; column: string; search: string; values: Row[] }
   | { tool: "show_chart"; reason: string; chart: ChartSpec };
 
 export type Message =

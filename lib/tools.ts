@@ -43,6 +43,19 @@ export function toolDefs(ds: Dataset): ChatCompletionTool[] {
     {
       type: "function",
       function: {
+        name: "find_values",
+        description:
+          "Find how a value is actually written in one column: returns the stored values containing the search text (any case), with counts.",
+        parameters: {
+          type: "object",
+          properties: { reason, column: { type: "string", enum: ds.columns.map((c) => c.name) }, search: { type: "string" } },
+          required: ["reason", "column", "search"],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
         name: "show_chart",
         description: `Chart the result of your last run_sql. x is a column of that result; y are up to ${MAX_SERIES} numeric columns of it.`,
         parameters: {
@@ -73,6 +86,7 @@ export async function runTool(name: string, rawArgs: string, ctx: ToolCtx): Prom
 
   if (name === "run_sql") return runSqlTool(reason, args.sql, ctx);
   if (name === "column_stats") return columnStats(reason, args.column, ctx);
+  if (name === "find_values") return findValues(reason, args.column, args.search, ctx);
   if (name === "show_chart") return showChart(reason, args, ctx);
   return { forModel: `There is no tool named ${name}.` };
 }
@@ -113,6 +127,27 @@ async function columnStats(reason: string, column: unknown, ctx: ToolCtx): Promi
     step: { tool: "column_stats", reason, column: col.name, stats: r.rows[0] },
     forModel: JSON.stringify({ column: col.name, type: col.type, ...r.rows[0] }),
   };
+}
+
+async function findValues(reason: string, column: unknown, search: unknown, ctx: ToolCtx): Promise<ToolResult> {
+  const col = ctx.ds.columns.find((c) => c.name === column);
+  if (!col) return { forModel: `No column named ${column}. Columns: ${ctx.ds.columns.map((c) => c.name).join(", ")}` };
+  if (typeof search !== "string" || !search.trim()) return { forModel: "find_values needs some search text." };
+
+  // runSql takes no parameters, so the text goes in as a quoted literal: '' escapes a quote, and
+  // \ escapes LIKE's own wildcards (% and _) so they match literally. It still runs through the guard.
+  const like = search.trim().replace(/[\\%_]/g, "\\$&").replace(/'/g, "''");
+  const c = `"${col.name}"`;
+  const values = `select ${c}::text as value, count(*) as count from data where ${c} is not null`;
+  const r = await runSql(ctx.ds.id, `${values} and ${c}::text ilike '%${like}%' group by 1 order by 2 desc limit 20`);
+  if ("error" in r) return { forModel: `Error: ${r.error}` };
+
+  const step: Step = { tool: "find_values", reason, column: col.name, search, values: r.rows };
+  if (r.rows.length) return { step, forModel: forModel(r.columns, r.rows, false) };
+  // Nothing contains it: show what is there, so the model can pick the right value or say it's missing.
+  const top = await runSql(ctx.ds.id, `${values} group by 1 order by 2 desc limit 20`);
+  const seen = "error" in top ? "" : `\nMost common values instead:\n${forModel(top.columns, top.rows, false)}`;
+  return { step, forModel: `No value in ${col.name} contains "${search}".${seen}` };
 }
 
 function showChart(reason: string, args: Record<string, unknown>, ctx: ToolCtx): ToolResult {

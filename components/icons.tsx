@@ -26,6 +26,13 @@ export const QueryIcon = (p: P) => (
   </Svg>
 );
 
+export const SearchIcon = (p: P) => (
+  <Svg {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-4-4" />
+  </Svg>
+);
+
 export const StatsIcon = (p: P) => (
   <Svg {...p}>
     <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />

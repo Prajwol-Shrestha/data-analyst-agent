@@ -34,7 +34,8 @@ names like `customer_city`. After that it goes through the same cleaning as a CS
    asks the model again. This repeats until the model answers, or 6 rounds, whichever comes first.
 5. Each step and the final answer stream to the browser as they happen (SSE).
 
-The model has three tools: `run_sql`, `column_stats` (profile one column) and `show_chart`.
+The model has four tools: `run_sql`, `column_stats` (profile one column), `find_values` (look up
+how a value is actually written, so "headphones" finds "Wireless Headphones") and `show_chart`.
 
 ## Running model-written SQL safely
 
@@ -94,11 +95,11 @@ You need a Supabase project and a Groq API key.
 ```bash
 pnpm tsx scripts/guard-check.mts                         # guard verdicts, no DB needed
 pnpm tsx --env-file=.env.local scripts/db-check.mts      # role can't write or see other datasets
-pnpm tsx --env-file=.env.local eval/run.mts              # ask the agent 34 questions, score them
+pnpm tsx --env-file=.env.local eval/run.mts              # ask the agent 37 questions, score them
 ```
 
-The eval loads three messy datasets, asks 34 questions and compares the answers with reference
-SQL. It currently scores 34/34. There are smaller scripts in `scripts/` for running each piece on
+The eval loads three messy datasets, asks 37 questions and compares the answers with reference
+SQL. It currently scores 37/37. There are smaller scripts in `scripts/` for running each piece on
 its own (parse a file, load it, run a query, ask one question).
 
 ## Why not PDF?
