@@ -17,7 +17,8 @@ export type AgentEvent =
   | { type: "error"; message: string };
 
 // What the browser receives: the agent's events plus follow-up questions (added by the chat route).
-export type ChatEvent = AgentEvent | { type: "suggestions"; questions: string[] };
+// unverified: numbers in the answer that match no tool result, the question or earlier turns.
+export type ChatEvent = AgentEvent | { type: "unverified"; numbers: string[] } | { type: "suggestions"; questions: string[] };
 
 const columnList = (ds: Dataset) =>
   ds.columns

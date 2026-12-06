@@ -111,6 +111,15 @@ export function Answer({
         </div>
       )}
 
+      {!m.pending && m.unverified?.length ? (
+        <p className="flex gap-2 rounded-lg bg-warn-soft px-3 py-2 text-[13px] text-warn">
+          <AlertIcon className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            Couldn’t find {m.unverified.join(", ")} in any query result. Check {m.unverified.length > 1 ? "these" : "it"} before relying on {m.unverified.length > 1 ? "them" : "it"}.
+          </span>
+        </p>
+      ) : null}
+
       {onAsk && !m.pending && m.suggestions?.length ? <Suggestions questions={m.suggestions} onAsk={onAsk} /> : null}
 
       {m.stopped && <p className="text-[13px] text-muted">Stopped.</p>}

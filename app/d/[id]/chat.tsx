@@ -62,6 +62,7 @@ export function Chat({ ds, starters }: { ds: Dataset; starters: Promise<string[]
       }
       if (ev.type === "text") patch((m) => ({ ...m, content: m.content + ev.delta }));
       if (ev.type === "discard") patch((m) => ({ ...m, content: "" }));
+      if (ev.type === "unverified") patch((m) => ({ ...m, unverified: ev.numbers }));
       if (ev.type === "suggestions") patch((m) => ({ ...m, suggestions: ev.questions }));
       if (ev.type === "error") {
         finished = true;

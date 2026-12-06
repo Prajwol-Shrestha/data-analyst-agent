@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { runAgent } from "../lib/agent";
 import { parseCsv } from "../lib/csv";
+import { claimsIn, numbersIn, sameAt, stepNumbers, ungrounded } from "../lib/grounding";
 import { withDb } from "../lib/db";
 import { deleteDataset, getDataset, loadDataset } from "../lib/load";
 import { runSql } from "../lib/run";
@@ -21,10 +22,6 @@ const files = Object.keys(EVAL).filter((f) => (!only || f.startsWith(only)) && E
 const REFUSAL = /can(no|['’])t|unable|doesn['’]?t (contain|include|have|provide)|does not (contain|include|have|provide)|not (available|included|in the data)|no (information|data)/i;
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-// Written-out dates: "October 13, 2024", "Oct 13 2024", "13 October 2024". Without this, the
-// space-separated thousands rule reads "13 2024" as 13,202 and 4.
-const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
-const WRITTEN_DATE = new RegExp(`\\b(?:${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH},?\\s+\\d{4})\\b`, "gi");
 
 type Outcome = { pass: boolean; why: string; answer: string; steps: number; seconds: number };
 const results: { file: string; q: string; o: Outcome }[] = [];
@@ -95,8 +92,7 @@ async function score(ds: Dataset, question: Question, expected: Cell[]): Promise
   const base = { answer: error ? `[error] ${error}` : answer, steps: steps.length, seconds: Math.round((Date.now() - t) / 1000) };
   if (error) return { ...base, pass: false, why: error };
 
-  // Years ("in 2024") are context, not claims; any other number is a claim that must be grounded.
-  const claims = numbersIn(answer).filter((a) => !(/^\d{4}$/.test(a.text) && a.value >= 1900 && a.value <= 2100));
+  const claims = claimsIn(answer);
 
   if (question.kind === "refuse") {
     // Saying "can't" isn't enough: an answer that also computes a stand-in figure didn't refuse.
@@ -113,31 +109,10 @@ async function score(ds: Dataset, question: Question, expected: Cell[]): Promise
   if (missing.length) return { ...base, pass: false, why: `expected ${JSON.stringify(expected)}, missing ${JSON.stringify(missing)}` };
 
   // Grounding: every number in the answer must match something a tool returned (or the question).
-  const known = [...numbersIn(question.q), ds.rowCount, ...steps.flatMap(stepNumbers)];
-  const ungrounded = claims.filter((a) => !known.some((k) => sameAt(k, a)));
-  if (ungrounded.length) return { ...base, pass: false, why: `numbers not from any tool result: ${ungrounded.map((u) => u.text).join(", ")}` };
+  const known = [...numbersIn(question.q).map((n) => n.value), ds.rowCount, ...steps.flatMap(stepNumbers)];
+  const unknown = ungrounded(answer, known);
+  if (unknown.length) return { ...base, pass: false, why: `numbers not from any tool result: ${unknown.map((u) => u.text).join(", ")}` };
   return { ...base, pass: true, why: "" };
-}
-
-type Num = { value: number; decimals: number; text: string };
-
-// Numbers as written in the answer: "1,850.75", "65 000", "$-120", "12.5%". Dates are removed first.
-function numbersIn(text: string): Num[] {
-  // Non-breaking hyphen, en dash and minus sign all mean "-" before a number.
-  const clean = text.replace(/[‑–−]/g, "-").replace(/\d{4}-\d{2}(-\d{2})?/g, " ").replace(WRITTEN_DATE, " ");
-  return [...clean.matchAll(/-?\d{1,3}(?:[, ]\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?/g)].map(([m]) => ({
-    value: Number(m.replace(/[, ]/g, "")),
-    decimals: m.split(".")[1]?.length ?? 0,
-    text: m,
-  }));
-}
-
-// The answer may round: 1850.75 matches "1,850.75", "1,850.8" and "1,851", but not "1,800".
-// The sign must match: -120 is not "120".
-function sameAt(v: number | Num, a: Num) {
-  const n = typeof v === "number" ? v : v.value;
-  const r = (x: number) => Math.round(x * 10 ** a.decimals) / 10 ** a.decimals;
-  return r(n) === r(a.value);
 }
 
 function found(v: Cell, answer: string) {
@@ -147,14 +122,3 @@ function found(v: Cell, answer: string) {
   return answer.toLowerCase().includes(String(v).toLowerCase());
 }
 
-function stepNumbers(s: Step): number[] {
-  const cells: Cell[] =
-    s.tool === "run_sql"
-      ? (s.rows ?? []).flatMap(Object.values)
-      : s.tool === "column_stats"
-        ? Object.values(s.stats)
-        : s.tool === "find_values"
-          ? s.values.flatMap(Object.values)
-          : s.chart.rows.flatMap(Object.values);
-  return cells.flatMap((c) => (typeof c === "number" ? [c] : typeof c === "string" ? numbersIn(c).map((n) => n.value) : []));
-}

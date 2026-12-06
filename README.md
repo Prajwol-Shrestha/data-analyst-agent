@@ -40,6 +40,9 @@ how a value is actually written, so "headphones" finds "Wireless Headphones") an
 After each answer a second, quick model call suggests three follow-up questions, and an empty chat
 starts with three suggested first questions. Any result table can be downloaded as a CSV.
 
+After each answer the server also checks that every number in it appears in a tool result (rounding
+allowed). If the model did some math in its head, the chat shows those numbers with a warning.
+
 ## Running model-written SQL safely
 
 This was the part I spent the most time on. The model writes SQL and I run it, so I don't
@@ -98,6 +101,7 @@ You need a Supabase project and a Groq API key.
 ```bash
 pnpm tsx scripts/guard-check.mts                         # guard verdicts, no DB needed
 pnpm tsx scripts/xml-check.mts                           # XML flattening, no DB needed
+pnpm tsx scripts/grounding-check.mts                     # number check, no DB needed
 pnpm tsx --env-file=.env.local scripts/db-check.mts      # role can't write or see other datasets
 pnpm tsx --env-file=.env.local eval/run.mts              # ask the agent 37 questions, score them
 ```

@@ -1,5 +1,6 @@
 import { runAgent, suggestQuestions, type ChatEvent, type ChatTurn } from "@/lib/agent";
-import type { Dataset } from "@/lib/types";
+import { numbersIn, stepNumbers, ungrounded } from "@/lib/grounding";
+import type { Dataset, Step } from "@/lib/types";
 import { guestToken } from "@/lib/guest";
 import { overLimit, QUESTIONS_PER_HOUR } from "@/lib/limit";
 import { getDataset } from "@/lib/load";
@@ -61,15 +62,26 @@ export async function POST(request: Request) {
   });
 }
 
-// The agent's events, then follow-up questions after "done", so the answer counts as finished
-// without waiting for them.
+// The agent's events, then after "done": numbers it couldn't trace, and follow-up questions.
+// Both come after, so the answer counts as finished without waiting for them.
 async function* withSuggestions(ds: Dataset, turns: ChatTurn[]): AsyncGenerator<ChatEvent> {
   let answer = "";
+  const steps: Step[] = [];
   for await (const ev of runAgent(ds, turns)) {
     if (ev.type === "text") answer += ev.delta;
     if (ev.type === "discard") answer = "";
+    if (ev.type === "step") steps.push(ev.step);
     yield ev;
     if (ev.type === "done") {
+      // The user's own numbers count as known; earlier answers don't, since they may hold flagged numbers.
+      // Sign is ignored here: "a refund of $120" is a fine way to describe -120.
+      const userNumbers = turns.flatMap((t) => (t.role === "user" ? numbersIn(t.content).map((n) => n.value) : []));
+      const known = [ds.rowCount, ds.columns.length, ...userNumbers, ...steps.flatMap(stepNumbers)].flatMap((n) => [n, -n]);
+      const numbers = [...new Set(ungrounded(answer, known).map((n) => n.text))];
+      if (numbers.length) {
+        console.warn("chat: numbers not from any tool result", ds.id, numbers);
+        yield { type: "unverified", numbers };
+      }
       const questions = await suggestQuestions(ds, [...turns, { role: "assistant", content: answer }]);
       if (questions.length) yield { type: "suggestions", questions };
     }

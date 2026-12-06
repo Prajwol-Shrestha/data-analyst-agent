@@ -12,7 +12,7 @@
     "fast-xml-parser": "5.12.1",
     "fflate": "0.8.3",
     "libpg-query": "17.8.3",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "openai": "^7.66.0",
     "papaparse": "^5.7.1",
     "pg": "^8.23.1",
@@ -29,7 +29,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"

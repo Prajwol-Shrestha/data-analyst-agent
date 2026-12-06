@@ -49,6 +49,7 @@ export type Message =
       steps: Step[];
       chart?: ChartSpec;
       suggestions?: string[];
+      unverified?: string[]; // numbers in the answer not found in any tool result
       error?: string;
       stopped?: boolean;
       pending?: boolean;

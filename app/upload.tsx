@@ -140,6 +140,7 @@ function Preview({ ds, onReset }: { ds: Dataset; onReset: () => void }) {
                 <span>{c}</span>
               </li>
             ))}
+            {ds.cleaning.length === 0 && <li className="text-muted">Nothing needed fixing.</li>}
           </ul>
         </section>
       </div>
