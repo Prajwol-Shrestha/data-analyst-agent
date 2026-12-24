@@ -5,7 +5,7 @@ type Node = string | Node[] | { [k: string]: Node };
 
 // XML is a tree and a table is flat. The most repeated element becomes the rows; its children
 // and attributes become the columns (nested ones as parent_child). Then the CSV cleaning runs.
-export function parseXml(text: string): Parsed {
+export function parseXml(text: string, dayFirst = false): Parsed {
   // A DOCTYPE can define entities that expand into gigabytes ("billion laughs"). Data files don't need one.
   if (/<!DOCTYPE/i.test(text)) throw new Error("XML files with a DOCTYPE aren't supported.");
 
@@ -49,7 +49,7 @@ export function parseXml(text: string): Parsed {
   });
 
   const header = [...new Set(rows.flatMap(Object.keys))];
-  const parsed = parseGrid([header, ...rows.map((r) => header.map((h) => r[h] ?? ""))], false);
+  const parsed = parseGrid([header, ...rows.map((r) => header.map((h) => r[h] ?? ""))], false, dayFirst);
   const notes = [`Used each <${records.tag}> element as a row`];
   if (skipped) notes.push(`Skipped ${skipped} nested list${skipped > 1 ? "s" : ""} that didn't fit in one row`);
   return { ...parsed, cleaning: [...notes, ...parsed.cleaning] };

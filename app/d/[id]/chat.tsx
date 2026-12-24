@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { AlertIcon, FileIcon, SendIcon, SparkIcon, StopIcon, TableIcon, UploadIcon } from "@/components/icons";
+import { summary } from "@/components/tables";
 import type { ChatEvent } from "@/lib/agent";
+import { columnRefs } from "@/lib/columns";
 import type { Dataset, Message, Step } from "@/lib/types";
 import { Answer, type Assistant, Suggestions } from "./answer";
 import { type Tab, tabFor, Workbench } from "./workbench";
@@ -44,7 +46,7 @@ export function Chat({ ds, starters }: { ds: Dataset; starters: Promise<string[]
     // Earlier turns go back as plain text; failed or empty answers add nothing useful.
     const history = messages
       .filter((m) => m.role === "user" || (m.content && !m.error && !m.stopped))
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map((m) => ({ role: m.role, content: m.content, ...(m.role === "assistant" && { unverified: m.unverified }) }));
     const msg = messages.length + 1;
     let stepCount = 0;
     setMessages((ms) => [...ms, { role: "user", content: q }, { role: "assistant", content: "", steps: [], pending: true }]);
@@ -110,9 +112,9 @@ export function Chat({ ds, starters }: { ds: Dataset; starters: Promise<string[]
           <span className="hidden sm:inline">Analyst</span>
         </Link>
         <span className="text-line">/</span>
-        <h1 className="truncate font-medium">{ds.fileName}</h1>
+        <h1 className="truncate font-medium">{ds.name}</h1>
         <span className="hidden shrink-0 rounded-full bg-subtle px-2.5 py-0.5 text-xs text-muted sm:inline">
-          {ds.rowCount.toLocaleString()} rows · {ds.columns.length} columns
+          {summary(ds)}
         </span>
         <button
           onClick={() => {
@@ -226,7 +228,7 @@ export function Chat({ ds, starters }: { ds: Dataset; starters: Promise<string[]
 }
 
 function Welcome({ ds, starters, onAsk }: { ds: Dataset; starters: Promise<string[]>; onAsk: (q: string) => void }) {
-  const flagged = ds.columns.filter((c) => c.note);
+  const flagged = columnRefs(ds).filter((r) => r.column.note);
   return (
     <div>
       <div className="flex items-center gap-3">
@@ -234,10 +236,8 @@ function Welcome({ ds, starters, onAsk }: { ds: Dataset; starters: Promise<strin
           <FileIcon className="size-5" />
         </span>
         <div>
-          <p className="font-semibold">{ds.fileName}</p>
-          <p className="text-sm text-muted">
-            {ds.rowCount.toLocaleString()} rows · {ds.columns.length} columns
-          </p>
+          <p className="font-semibold">{ds.name}</p>
+          <p className="text-sm text-muted">{summary(ds)}</p>
         </div>
       </div>
 
@@ -245,9 +245,9 @@ function Welcome({ ds, starters, onAsk }: { ds: Dataset; starters: Promise<strin
         <div className="mt-4 flex gap-2.5 rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
           <AlertIcon className="mt-0.5 size-4 shrink-0" />
           <p>
-            {flagged.map((c) => (
-              <span key={c.name}>
-                <span className="font-mono font-medium">{c.name}</span> is stored as text ({c.note}).{" "}
+            {flagged.map(({ label, column }) => (
+              <span key={label}>
+                <span className="font-mono font-medium">{label}</span> is stored as text ({column.note}).{" "}
               </span>
             ))}
             The agent will cast it when needed.

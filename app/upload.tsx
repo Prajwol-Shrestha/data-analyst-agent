@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { ColumnList, DataGrid } from "@/components/data-grid";
 import { AlertIcon, ArrowIcon, CheckIcon, FileIcon, UploadIcon } from "@/components/icons";
-import type { Dataset } from "@/lib/types";
+import { Links, summary, TablePicker } from "@/components/tables";
+import { MAX_FILES, type Dataset } from "@/lib/types";
 
 type State =
   | { status: "idle" }
@@ -16,15 +17,20 @@ export function Upload() {
   const [state, setState] = useState<State>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
 
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    if (!/\.(csv|xlsx|xml)$/i.test(file.name)) {
-      setState({ status: "error", message: `${file.name} isn't a CSV, Excel (.xlsx) or XML file. Save it as one of those and try again.` });
+  async function pick(files: File[]) {
+    if (!files.length) return;
+    if (files.length > MAX_FILES) {
+      setState({ status: "error", message: `That's ${files.length} files. The limit is ${MAX_FILES} at a time.` });
       return;
     }
-    setState({ status: "loading", name: file.name });
+    const odd = files.find((f) => !/\.(csv|xlsx|xml)$/i.test(f.name));
+    if (odd) {
+      setState({ status: "error", message: `${odd.name} isn't a CSV, Excel (.xlsx) or XML file. Save it as one of those and try again.` });
+      return;
+    }
+    setState({ status: "loading", name: files.length > 1 ? `${files.length} files` : files[0].name });
     const body = new FormData();
-    body.append("file", file);
+    for (const f of files) body.append("file", f);
     try {
       const res = await fetch("/api/upload", { method: "POST", body });
       const data = await res.json().catch(() => ({ error: "Upload failed. Try again." }));
@@ -40,7 +46,7 @@ export function Upload() {
     <div className="mx-auto max-w-xl">
       <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Ask questions about your data</h1>
       <p className="mt-2 text-muted">
-        Upload a CSV, Excel or XML file and ask in plain language. You get an answer, plus the SQL and results behind it.
+        Upload CSV, Excel or XML files and ask in plain language. You get an answer, plus the SQL and results behind it.
       </p>
 
       <label
@@ -52,13 +58,13 @@ export function Upload() {
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          pick(e.dataTransfer.files[0]);
+          pick([...e.dataTransfer.files]);
         }}
         className={`mt-8 flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors has-focus-visible:border-accent has-focus-visible:ring-4 has-focus-visible:ring-accent/15 ${
           dragging ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-accent/50"
         }`}
       >
-        <input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xml,text/xml,application/xml" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
+        <input type="file" multiple accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xml,text/xml,application/xml" className="sr-only" onChange={(e) => pick([...(e.target.files ?? [])])} />
         <span className="grid size-12 place-items-center rounded-xl bg-accent-soft text-accent">
           {state.status === "loading" ? (
             <span className="size-5 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
@@ -71,9 +77,9 @@ export function Upload() {
         ) : (
           <>
             <span className="mt-4 font-medium">
-              Drop a CSV, Excel or XML file here, or <span className="text-accent">browse</span>
+              Drop CSV, Excel or XML files here, or <span className="text-accent">browse</span>
             </span>
-            <span className="mt-1 text-sm text-muted">One table per file (for Excel, the first sheet with data)</span>
+            <span className="mt-1 text-sm text-muted">Pick up to {MAX_FILES} together to ask questions across them</span>
           </>
         )}
       </label>
@@ -100,6 +106,8 @@ export function Upload() {
 }
 
 function Preview({ ds, onReset }: { ds: Dataset; onReset: () => void }) {
+  const [picked, setPicked] = useState(0);
+  const table = ds.tables[picked];
   return (
     <div className="mx-auto max-w-5xl">
       <div className="flex flex-wrap items-center gap-4">
@@ -107,13 +115,13 @@ function Preview({ ds, onReset }: { ds: Dataset; onReset: () => void }) {
           <FileIcon className="size-5" />
         </span>
         <div className="mr-auto">
-          <h1 className="text-xl font-semibold tracking-tight">{ds.fileName}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{ds.name}</h1>
           <p className="text-sm text-muted">
-            {ds.rowCount.toLocaleString()} rows · {ds.columns.length} columns · ready to query
+            {summary(ds)} · ready to query
           </p>
         </div>
         <button onClick={onReset} className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium hover:bg-subtle">
-          Use a different file
+          {ds.tables.length > 1 ? "Use different files" : "Use a different file"}
         </button>
         <Link
           href={`/d/${ds.id}`}
@@ -124,32 +132,42 @@ function Preview({ ds, onReset }: { ds: Dataset; onReset: () => void }) {
         </Link>
       </div>
 
-      <div className="mt-8 grid gap-5 lg:grid-cols-[1fr_20rem]">
+      {ds.tables.length > 1 && (
+        <section className="mt-8 rounded-2xl border border-line bg-surface px-5 py-4">
+          <h2 className="mb-3 font-semibold">How the files connect</h2>
+          <Links links={ds.links} />
+        </section>
+      )}
+
+      <div className="mt-8 space-y-5">
+        <TablePicker ds={ds} value={picked} onChange={setPicked} />
+        <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
         <section className="rounded-2xl border border-line bg-surface px-5 py-4">
           <h2 className="font-semibold">Columns</h2>
           <p className="mb-2 text-sm text-muted">Names are cleaned up for SQL; your original header is in quotes.</p>
-          <ColumnList columns={ds.columns} />
+          <ColumnList columns={table.columns} />
         </section>
 
         <section className="rounded-2xl border border-line bg-surface px-5 py-4">
           <h2 className="mb-3 font-semibold">What we cleaned</h2>
           <ul className="space-y-3 text-sm">
-            {ds.cleaning.map((c) => (
+            {table.cleaning.map((c) => (
               <li key={c} className="flex gap-2.5">
                 <CheckIcon className="mt-0.5 size-4 shrink-0 text-accent" />
                 <span>{c}</span>
               </li>
             ))}
-            {ds.cleaning.length === 0 && <li className="text-muted">Nothing needed fixing.</li>}
+            {table.cleaning.length === 0 && <li className="text-muted">Nothing needed fixing.</li>}
           </ul>
         </section>
+        </div>
       </div>
 
       <section className="mt-5 overflow-hidden rounded-2xl border border-line bg-surface">
         <h2 className="px-6 pt-4 pb-3 font-semibold">Sample rows</h2>
-        <DataGrid rows={ds.sample} />
+        <DataGrid rows={table.sample} />
         <p className="px-6 py-3 text-xs text-muted">
-          First {ds.sample.length} of {ds.rowCount.toLocaleString()} rows
+          First {table.sample.length} of {table.rowCount.toLocaleString()} rows
         </p>
       </section>
     </div>

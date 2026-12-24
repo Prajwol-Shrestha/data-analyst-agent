@@ -44,9 +44,9 @@ function walk(node: unknown): string | null {
 
   // Tables: no schema prefix (the runner points search_path at this dataset), and nothing from
   // pg_catalog, which is always searched first and whose tables and views all start with pg_.
-  // Any other name is the dataset's `data` table or a CTE; a wrong name just fails to resolve.
+  // Any other name is one of the dataset's tables or a CTE; a wrong name just fails to resolve.
   const rv = n.RangeVar as Node | undefined;
-  if (rv?.schemaname) return `Use the table \`data\` without a schema prefix.`;
+  if (rv?.schemaname) return `Use the table ${rv.relname} without a schema prefix.`;
   if (rv && String(rv.relname).toLowerCase().startsWith("pg_")) return `Table ${rv.relname} isn't available.`;
 
   const fc = n.FuncCall as Node | undefined;

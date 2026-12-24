@@ -10,6 +10,7 @@ const allow = [
   "select region from data union all select product from data",
   "select date_trunc('month', order_date::date) m, count(*) from data group by 1",
   "select * from generate_series(1, 3)",
+  "select c.segment, count(*) from orders o left join customers c on c.customer_id = o.customer group by 1",
   "select 1; -- trailing comment",
   "/* leading comment */ select 1",
   // The parser writes these as pg_catalog.extract / trim / substring / overlay.
@@ -30,6 +31,8 @@ const reject = [
   "select * from pg_roles",
   "select * from public.datasets",
   "select * from ds_abc123abc123.data",
+  "select * from orders o join ds_abc123abc123.customers c on true",
+  "select * from orders join pg_roles on true",
   "select * from information_schema.tables",
   "select net.http_get('https://example.com')",
   "select extensions.uuid_generate_v4()",

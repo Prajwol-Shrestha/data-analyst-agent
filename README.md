@@ -1,6 +1,6 @@
 # Data Analyst Agent
 
-Upload a CSV, Excel or XML file, ask questions about it in plain English, get answers backed by real SQL.
+Upload CSV, Excel or XML files, ask questions about them in plain English, get answers backed by real SQL.
 
 I built this because LLMs are bad at arithmetic but good at writing SQL. So the model never
 does the math here. It writes a query, the database runs it, and the model explains what came
@@ -18,18 +18,21 @@ XML is a tree and a table is flat, so the most repeated element (say every
 `<order>`) becomes a row, and its children and attributes become columns. Nested ones get joined
 names like `customer_city`. After that it goes through the same cleaning as a CSV.
 
+You can upload up to five files together and ask questions that need more than one of them, like
+"which customer segment spent the most?" with `orders.csv` and `customers.csv`.
+
 ## How it works
 
 ![Architecture diagram](docs/architecture.webp)
 
-1. You upload a CSV, Excel or XML file. It gets parsed and cleaned, then loaded into Postgres in its own
-   schema (`ds_<id>`, one table called `data`) with its own read-only role. A row in
-   `public.datasets` records which browser cookie owns it. The original file is kept in a private
-   Supabase Storage bucket.
+1. You upload one or more files. They get parsed and cleaned, and the app looks for columns that
+   connect them. Then they're loaded into Postgres in their own schema (`ds_<id>`, one table per
+   file) with its own read-only role. A row in `public.datasets` records which browser cookie owns
+   it. The original files are kept in a private Supabase Storage bucket.
 2. You ask a question. The server checks that your cookie owns the dataset and that you're under
    the rate limit (30 questions an hour).
-3. The agent sends the model the question, the columns, 5 sample rows, earlier Q&A and a list of
-   tools. The model either calls a tool or answers.
+3. The agent sends the model the question, the columns, up to 5 sample rows per file, how the files
+   connect, earlier Q&A and a list of tools. The model either calls a tool or answers.
 4. If it calls a tool, the app runs it and adds the rows (or the error) to the conversation, then
    asks the model again. This repeats until the model answers, or 6 rounds, whichever comes first.
 5. Each step and the final answer stream to the browser as they happen (SSE).
@@ -43,13 +46,37 @@ starts with three suggested first questions. Any result table can be downloaded 
 After each answer the server also checks that every number in it appears in a tool result (rounding
 allowed). If the model did some math in its head, the chat shows those numbers with a warning.
 
+## Questions across files
+
+Joins are where an agent can be wrong without anyone noticing: the query runs, and the total is just
+too high or too low. So the model doesn't guess how files connect.
+
+![How two files get joined](docs/joins.webp)
+
+- **Finding the join**: on upload, the app compares the actual values in the columns of different
+  files. If at least half of the different values in `orders.customer` also appear in
+  `customers.customer_id`, and that column has no repeats, it's a likely join. The model gets that
+  list and writes the `JOIN`. You see the list too, with how many values match.
+- **Matches by accident**: a quantity of 2 and customer number 2 are the same value but have nothing
+  to do with each other. So whole-number columns also need the same word in their names:
+  `orders.customer_id` connects to `customers.id`, but `orders.qty` doesn't, even if every value
+  matches. A column that's just called `id` goes by its file's name.
+- **Repeated rows**: joining on a column with repeats counts some rows twice. Those pairs aren't
+  suggested, and the model is told to add up each table before joining.
+- **Missing rows**: a plain join drops orders whose customer isn't in the list. The model is told to
+  keep them and say so when it matters.
+
+It only finds exact matches on a single column, so `c145` and `C145` won't connect. The name check
+is plain word matching, so a numeric `buyer_id` won't connect to `customers.id` either. For those, the
+model is told to check with a query that the values match before joining.
+
 ## Running model-written SQL safely
 
 This was the part I spent the most time on. The model writes SQL and I run it, so I don't
 trust it at all. There are several layers, and each one holds even if another fails:
 
 - **Guard**: the SQL goes through `libpg-query`, which is Postgres's own parser. It must be
-  exactly one `SELECT`, only on the table `data`, with no schema prefix and no functions like
+  exactly one `SELECT`, with no schema prefix on any table and no functions like
   `pg_*` or `set_config`. A regex can be fooled; the real parser can't.
 - **Read-only connection**: queries run as `analyst_ro`, a role that can't write anything,
   inside `BEGIN READ ONLY`.
@@ -102,12 +129,15 @@ You need a Supabase project and a Groq API key.
 pnpm tsx scripts/guard-check.mts                         # guard verdicts, no DB needed
 pnpm tsx scripts/xml-check.mts                           # XML flattening, no DB needed
 pnpm tsx scripts/grounding-check.mts                     # number check, no DB needed
+pnpm tsx scripts/tables-check.mts                        # table names and join detection, no DB needed
 pnpm tsx --env-file=.env.local scripts/db-check.mts      # role can't write or see other datasets
-pnpm tsx --env-file=.env.local eval/run.mts              # ask the agent 37 questions, score them
+pnpm tsx --env-file=.env.local eval/run.mts              # ask the agent 46 questions, score them
 ```
 
-The eval loads three messy datasets, asks 37 questions and compares the answers with reference
-SQL. It currently scores 37/37. There are smaller scripts in `scripts/` for running each piece on
+The eval loads three messy files and one pair of files, asks 46 questions and compares the answers with reference
+SQL. 44 of 46 pass so far. The last full run scored 41: four questions hit the model's
+rate limit and one exposed a timezone bug, now fixed. Three of those five pass on a re-run; the other
+two are still waiting on the rate limit. There are smaller scripts in `scripts/` for running each piece on
 its own (parse a file, load it, run a query, ask one question).
 
 ## Why not PDF?

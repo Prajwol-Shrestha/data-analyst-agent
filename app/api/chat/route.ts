@@ -1,8 +1,9 @@
 import { runAgent, suggestQuestions, type ChatEvent, type ChatTurn } from "@/lib/agent";
-import { numbersIn, stepNumbers, ungrounded } from "@/lib/grounding";
+import { claimsIn, numbersIn, stepNumbers, ungrounded } from "@/lib/grounding";
 import type { Dataset, Step } from "@/lib/types";
 import { guestToken } from "@/lib/guest";
 import { overLimit, QUESTIONS_PER_HOUR } from "@/lib/limit";
+import { datasetNumbers } from "@/lib/columns";
 import { getDataset } from "@/lib/load";
 
 // The browser sends the whole conversation each time. Cap each message and the total, so a long
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
   }
 
   // Server-Sent Events: one "data: {json}\n\n" line per agent event, sent as soon as it happens.
-  const events = withSuggestions(ds, turns);
+  const events = withSuggestions(ds, turns, checkedNumbers(body.messages));
   const encoder = new TextEncoder();
   const send = (c: ReadableStreamDefaultController, ev: unknown) => c.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
 
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
 
 // The agent's events, then after "done": numbers it couldn't trace, and follow-up questions.
 // Both come after, so the answer counts as finished without waiting for them.
-async function* withSuggestions(ds: Dataset, turns: ChatTurn[]): AsyncGenerator<ChatEvent> {
+async function* withSuggestions(ds: Dataset, turns: ChatTurn[], checked: number[]): AsyncGenerator<ChatEvent> {
   let answer = "";
   const steps: Step[] = [];
   for await (const ev of runAgent(ds, turns)) {
@@ -73,10 +74,10 @@ async function* withSuggestions(ds: Dataset, turns: ChatTurn[]): AsyncGenerator<
     if (ev.type === "step") steps.push(ev.step);
     yield ev;
     if (ev.type === "done") {
-      // The user's own numbers count as known; earlier answers don't, since they may hold flagged numbers.
+      // The user's own numbers count as known, and so do earlier answers' numbers that weren't flagged.
       // Sign is ignored here: "a refund of $120" is a fine way to describe -120.
       const userNumbers = turns.flatMap((t) => (t.role === "user" ? numbersIn(t.content).map((n) => n.value) : []));
-      const known = [ds.rowCount, ds.columns.length, ...userNumbers, ...steps.flatMap(stepNumbers)].flatMap((n) => [n, -n]);
+      const known = [...datasetNumbers(ds), ...userNumbers, ...checked, ...steps.flatMap(stepNumbers)].flatMap((n) => [n, -n]);
       const numbers = [...new Set(ungrounded(answer, known).map((n) => n.text))];
       if (numbers.length) {
         console.warn("chat: numbers not from any tool result", ds.id, numbers);
@@ -86,6 +87,16 @@ async function* withSuggestions(ds: Dataset, turns: ChatTurn[]): AsyncGenerator<
       if (questions.length) yield { type: "suggestions", questions };
     }
   }
+}
+
+// Numbers from earlier answers, minus the ones flagged then. The browser sends the flags back; faking
+// them only hides a warning from the person who faked them.
+function checkedNumbers(messages: { role: string; content: string; unverified?: unknown }[]) {
+  return messages.flatMap((m) => {
+    if (m.role !== "assistant") return [];
+    const flagged = Array.isArray(m.unverified) ? m.unverified : [];
+    return claimsIn(m.content).filter((n) => !flagged.includes(n.text)).map((n) => n.value);
+  });
 }
 
 function parseTurns(value: unknown): ChatTurn[] | null {

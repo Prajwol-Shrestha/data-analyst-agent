@@ -8,13 +8,27 @@ export type Column = {
   note?: string;
 };
 
-export type Dataset = {
-  id: string;
+export const MAX_FILES = 5;
+
+// One uploaded file.
+export type Table = {
+  name: string;
   fileName: string;
   rowCount: number;
   columns: Column[];
   sample: Row[];
   cleaning: string[];
+};
+
+// A likely join, e.g. orders.customer_id → customers.id. `to` is unique in its table;
+// match is the % of distinct `from` values found there. cast: one side is integer, the other text.
+export type Link = { from: string; to: string; match: number; cast?: boolean };
+
+export type Dataset = {
+  id: string;
+  name: string; // the file names, for display
+  tables: Table[];
+  links: Link[];
 };
 
 export type ChartSpec = {

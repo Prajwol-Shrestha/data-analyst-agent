@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Chart } from "@/components/chart";
 import { ColumnList, DataGrid, toCsv } from "@/components/data-grid";
 import { CheckIcon, CopyIcon, DownloadIcon } from "@/components/icons";
+import { Links, TablePicker } from "@/components/tables";
 import type { Dataset, Row, Step } from "@/lib/types";
 import { TOOL } from "./answer";
 
@@ -47,6 +48,8 @@ export function Workbench({
   if (dataStep) tabs.push(["result", "Result"]);
   if (dataStep?.tool === "run_sql") tabs.push(["sql", "SQL"]);
   if (chart) tabs.push(["chart", "Chart"]);
+  // Names the CSV downloads: "orders", or "orders-customers".
+  const file = ds.tables.map((t) => t.fileName.replace(/\.\w+$/, "")).join("-");
   const active = tabs.some(([k]) => k === tab) ? tab : "dataset";
 
   function openTab(key: Tab) {
@@ -80,12 +83,12 @@ export function Workbench({
       <div className="flex min-h-0 flex-1 flex-col">
         {active === "chart" && chartStep && chart ? (
           <>
-            <StepHeader n={chartIdx + 1} step={chartStep} file={ds.fileName} />
+            <StepHeader n={chartIdx + 1} step={chartStep} file={file} />
             <Chart chart={chart} />
           </>
         ) : active !== "dataset" && dataStep ? (
           <>
-            <StepHeader n={dataIdx + 1} step={dataStep} file={ds.fileName} />
+            <StepHeader n={dataIdx + 1} step={dataStep} file={file} />
             <Bench tab={active} step={dataStep} />
           </>
         ) : (
@@ -110,7 +113,7 @@ function StepHeader({ n, step, file }: { n: number; step: Step; file: string }) 
       </div>
       {rows?.length ? (
         <button
-          onClick={() => download(rows, `${file.replace(/\.\w+$/, "")}-step-${n}.csv`)}
+          onClick={() => download(rows, `${file}-step-${n}.csv`)}
           title={step.tool === "run_sql" && step.truncated ? "The query stopped at 1,000 rows, so the file has those." : undefined}
           className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-[13px] font-medium hover:border-accent hover:text-accent"
         >
@@ -182,20 +185,33 @@ function Bench({ tab, step }: { tab: Tab; step: Step }) {
 }
 
 function DatasetView({ ds }: { ds: Dataset }) {
+  const [picked, setPicked] = useState(0);
+  const table = ds.tables[picked];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
+      {ds.tables.length > 1 && (
+        <>
+          <section className="border-b border-line px-6 pt-5 pb-6">
+            <h3 className="mb-3 font-semibold">How the files connect</h3>
+            <Links links={ds.links} />
+          </section>
+          <div className="px-6 pt-5">
+            <TablePicker ds={ds} value={picked} onChange={setPicked} />
+          </div>
+        </>
+      )}
       <section className="px-6 pt-5 pb-6">
         <h3 className="mb-1 font-semibold">Columns</h3>
         <p className="mb-3 text-sm text-muted">What the agent sees, including types inferred from your file.</p>
         <div className="max-w-2xl">
-          <ColumnList columns={ds.columns} />
+          <ColumnList columns={table.columns} />
         </div>
       </section>
-      {ds.cleaning.length > 0 && (
+      {table.cleaning.length > 0 && (
         <section className="border-t border-line px-6 pt-5 pb-6">
           <h3 className="mb-3 font-semibold">What we cleaned</h3>
           <ul className="max-w-2xl space-y-2 text-sm">
-            {ds.cleaning.map((c) => (
+            {table.cleaning.map((c) => (
               <li key={c} className="flex gap-2.5">
                 <CheckIcon className="mt-0.5 size-4 shrink-0 text-accent" />
                 <span>{c}</span>
@@ -206,9 +222,9 @@ function DatasetView({ ds }: { ds: Dataset }) {
       )}
       <section className="border-t border-line pt-5">
         <h3 className="mb-3 px-6 font-semibold">Sample rows</h3>
-        <DataGrid rows={ds.sample} />
+        <DataGrid rows={table.sample} />
         <p className="px-6 py-3 text-xs text-muted">
-          First {ds.sample.length} of {ds.rowCount.toLocaleString()} rows
+          First {table.sample.length} of {table.rowCount.toLocaleString()} rows
         </p>
       </section>
     </div>

@@ -5,18 +5,22 @@ const NULLS = new Set(["", "na", "n/a", "null", "none", "nan", "-", "#n/a"]);
 // A column gets a type only if this share of its non-empty values parse.
 const MIN_PARSE = 0.95;
 
-export type Parsed = { columns: Column[]; rows: Row[]; cleaning: string[] };
+export type Parsed = { columns: Column[]; rows: Row[]; cleaning: string[]; dates?: DateOrder[] };
+// How a column of dates like 03/02/2024 was read. "unknown": no value in it had a day over 12.
+export type DateOrder = "day first" | "month first" | "unknown";
 
-export function parseCsv(text: string): Parsed {
+export function parseCsv(text: string, dayFirst = false): Parsed {
   const { data } = Papa.parse<string[]>(text.replace(/^﻿/, ""), { skipEmptyLines: "greedy" });
-  return parseGrid(data);
+  return parseGrid(data, true, dayFirst);
 }
 
 // Rows of raw strings, header somewhere near the top. Shared by CSV and XML.
 // spreadsheet: look for title rows above the header and a Total row at the end. XML has neither,
 // so there those rules would only drop real records.
-export function parseGrid(data: string[][], spreadsheet = true): Parsed {
+// dayFirst: how to read a column of dates like 03/02/2024 that could go either way.
+export function parseGrid(data: string[][], spreadsheet = true, dayFirst = false): Parsed {
   const cleaning: string[] = [];
+  const dates: DateOrder[] = [];
   const grid = data.map((r) => r.map((v) => (NULLS.has(v.trim().toLowerCase()) ? null : v.trim())));
   const filled = (r: (string | null)[]) => r.filter((v) => v !== null).length;
 
@@ -52,7 +56,8 @@ export function parseGrid(data: string[][], spreadsheet = true): Parsed {
     }
 
     const name = uniqueName(original ?? "", i, used);
-    const { type, convert, note } = inferType(values.filter((v) => v !== null));
+    const { type, convert, note, dates: order } = inferType(values.filter((v) => v !== null), dayFirst);
+    if (order) dates.push(order);
     const col: Column = { name, original: original ?? "", type, ...(note && { note }) };
     let failed = 0;
     let stripped = false;
@@ -63,13 +68,14 @@ export function parseGrid(data: string[][], spreadsheet = true): Parsed {
       rows[r][name] = out;
     });
 
+    if (order === "unknown") cleaning.push(`${name}: dates like 03/02/2024 could be read two ways; took the ${dayFirst ? "day" : "month"} first`);
     if (failed) cleaning.push(`${name}: ${failed} value${failed > 1 ? "s" : ""} didn't fit ${type}; left empty`);
     if (stripped) cleaning.push(`${name}: removed currency signs, % and thousand separators`);
     columns.push(col);
   });
   if (dropped) cleaning.push(`Dropped ${dropped} empty column${dropped > 1 ? "s" : ""}`);
 
-  return { columns, rows, cleaning };
+  return { columns, rows, cleaning, dates };
 }
 
 // Normalized for readability. CREATE TABLE must still quote it (%I): this is not the safety.
@@ -90,9 +96,9 @@ function uniqueName(original: string, i: number, used: Set<string>) {
   return name;
 }
 
-type Inferred = { type: Column["type"]; convert: (v: string) => Cell; note?: string };
+type Inferred = { type: Column["type"]; convert: (v: string) => Cell; note?: string; dates?: DateOrder };
 
-function inferType(values: string[]): Inferred {
+function inferType(values: string[], dayFirstDefault: boolean): Inferred {
   const share = (ok: (v: string) => boolean) => (values.length ? values.filter(ok).length / values.length : 0);
   const text: Inferred = { type: "text", convert: (v) => v };
   // Leading zeros (ZIP codes, IDs) mean text on purpose; numbers would lose them.
@@ -119,9 +125,14 @@ function inferType(values: string[]): Inferred {
     };
   }
 
-  const dayFirst = values.some((v) => /^\d{1,2}\.\d/.test(v) || Number(DMY.exec(v)?.[1]) > 12);
+  const parts = values.map((v) => DMY.exec(v)).filter((m) => m !== null);
+  let dates: DateOrder | undefined;
+  if (values.some((v) => /^\d{1,2}\.\d/.test(v)) || parts.some((m) => Number(m[1]) > 12)) dates = "day first";
+  else if (parts.some((m) => Number(m[2]) > 12)) dates = "month first";
+  else if (parts.length) dates = "unknown";
+  const dayFirst = dates === "day first" || (dates === "unknown" && dayFirstDefault);
   const date = share((v) => toDate(v, dayFirst) !== null);
-  if (date >= MIN_PARSE) return { type: "date", convert: (v) => toDate(v, dayFirst) };
+  if (date >= MIN_PARSE) return { type: "date", convert: (v) => toDate(v, dayFirst), dates };
 
   // Mostly one type but under the bar: say so, since the agent will need to cast.
   if (Math.max(num, date) >= 0.5) {

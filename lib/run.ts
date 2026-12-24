@@ -18,9 +18,9 @@ export async function runSql(datasetId: string, sql: string): Promise<SqlResult>
 
   try {
     return await withDb("readonly", async (db) => {
-      // One round trip for all three. SET LOCAL ends with the transaction.
+      // One round trip for all four. SET LOCAL ends with the transaction.
       await db.query(
-        `set local role ${db.escapeIdentifier(role)}; set local statement_timeout = '5s'; set local search_path = ${db.escapeIdentifier(schema)}`,
+        `set local role ${db.escapeIdentifier(role)}; set local statement_timeout = '5s'; set local timezone = 'UTC'; set local search_path = ${db.escapeIdentifier(schema)}`,
       );
       const t = Date.now();
       // The newline keeps a trailing "-- comment" from swallowing the ")".

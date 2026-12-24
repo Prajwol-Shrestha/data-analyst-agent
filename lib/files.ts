@@ -2,6 +2,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { XMLParser } from "fast-xml-parser";
 import readExcelFile from "read-excel-file/node";
 import { parseCsv, parseGrid, type Parsed } from "./csv";
+import type { Upload } from "./load";
 import type { FileKind } from "./storage";
 import { parseXml } from "./xml";
 
@@ -13,19 +14,51 @@ export function fileKind(name: string): FileKind | null {
   return (/\.(csv|xml|xlsx)$/i.exec(name)?.[1].toLowerCase() as FileKind) ?? null;
 }
 
+// Everything uploaded together. Throws like parseFile, naming the file when there are several.
+export async function parseUploads(files: { fileName: string; data: Buffer }[]): Promise<Upload[]> {
+  const kinds = files.map(({ fileName }) => {
+    const kind = fileKind(fileName);
+    if (!kind) throw new Error(`${fileName} isn't a CSV, Excel (.xlsx) or XML file.`);
+    return kind;
+  });
+  // One allowance for all of them: five files at the limit would be five times too much.
+  const unpacked = files.reduce((n, f, i) => n + (kinds[i] === "xlsx" ? unzippedSize(f.data) : 0), 0);
+  if (unpacked > MAX_UNZIPPED_MB * 1024 * 1024) throw new Error(tooBig(files.length));
+
+  const parse = async (i: number, dayFirst: boolean): Promise<Upload> => {
+    const { fileName, data } = files[i];
+    try {
+      return { fileName, parsed: await parseFile(kinds[i], data, dayFirst) };
+    } catch (e) {
+      const why = e instanceof Error ? e.message : "Couldn't read the file.";
+      throw new Error(files.length > 1 ? `${fileName}: ${why}` : why);
+    }
+  };
+  const uploads: Upload[] = [];
+  for (const i of files.keys()) uploads.push(await parse(i, false));
+
+  // 03/02/2024 must be the same day in every file. If the clear dates are all day first, read the
+  // unclear ones that way too.
+  const orders = uploads.flatMap((u) => u.parsed.dates ?? []);
+  if (orders.includes("day first") && !orders.includes("month first")) {
+    for (const i of files.keys()) if (uploads[i].parsed.dates?.includes("unknown")) uploads[i] = await parse(i, true);
+  }
+  return uploads;
+}
+
 // One parser per format, all ending in the same cleaning (parseGrid). Throws with a message
 // that's safe to show: it only describes what's wrong with the file.
 // ponytail: assumes UTF-8 text. Excel's Windows-1252 CSVs show � for accents; sniff the encoding if that comes up.
-export async function parseFile(kind: FileKind, data: Buffer): Promise<Parsed> {
-  if (kind === "xlsx") return parseXlsx(data);
+export async function parseFile(kind: FileKind, data: Buffer, dayFirst = false): Promise<Parsed> {
+  if (kind === "xlsx") return parseXlsx(data, dayFirst);
   const text = data.toString("utf8").replace(/^﻿/, "");
-  return kind === "xml" ? parseXml(text) : parseCsv(text);
+  return kind === "xml" ? parseXml(text, dayFirst) : parseCsv(text, dayFirst);
 }
 
 // The sheet with the most filled cells, so a cover or notes sheet in front doesn't win. Cells come
 // back typed (number, boolean, Date) and are turned back into text, so the same type inference
 // runs as for CSV. Formulas give the value Excel last calculated.
-async function parseXlsx(data: Buffer): Promise<Parsed> {
+async function parseXlsx(data: Buffer, dayFirst: boolean): Promise<Parsed> {
   const files = unzip(data);
   let sheets;
   try {
@@ -40,12 +73,28 @@ async function parseXlsx(data: Buffer): Promise<Parsed> {
   // Excel stores 15% as 0.15. CSV exports say "15%", which becomes 15, so match that.
   const percent = percentColumns(files, sheet.sheet);
   const grid = sheet.data.map((row) => row.map((v, c) => cellText(typeof v === "number" && percent.has(c) ? v * 100 : v)));
-  const parsed = parseGrid(grid);
+  const parsed = parseGrid(grid, true, dayFirst);
 
   const notes = [];
   if (sheets.length > 1) notes.push(`Read the sheet "${sheet.sheet}"; ${sheets.length - 1} other sheet${sheets.length > 2 ? "s were" : " was"} skipped`);
   if (percent.size) notes.push("Turned Excel percentages into whole numbers (15% became 15)");
   return { ...parsed, cleaning: [...notes, ...parsed.cleaning] };
+}
+
+const tooBig = (n: number) => `${n > 1 ? "These files unpack" : "This file unpacks"} to over ${MAX_UNZIPPED_MB} MB, which is too big.`;
+
+// The size the zip declares, without unpacking anything. A broken zip is reported when it's parsed.
+function unzippedSize(data: Buffer) {
+  let total = 0;
+  try {
+    unzipSync(data, {
+      filter: (f) => {
+        total += f.originalSize;
+        return false;
+      },
+    });
+  } catch {}
+  return total;
 }
 
 // Unpacks only the parts needed for number formats, after checking the sizes the zip declares.
@@ -61,7 +110,7 @@ function unzip(data: Buffer): Record<string, string> {
     });
     return Object.fromEntries(Object.entries(out).map(([name, bytes]) => [name, strFromU8(bytes)]));
   } catch (e) {
-    if (e instanceof Error && e.message === "too big") throw new Error(`This file unpacks to over ${MAX_UNZIPPED_MB} MB, which is too big.`);
+    if (e instanceof Error && e.message === "too big") throw new Error(tooBig(1));
     throw new Error("This doesn't look like a valid .xlsx file.");
   }
 }

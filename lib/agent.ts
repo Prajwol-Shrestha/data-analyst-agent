@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { groq, MODEL } from "./llm";
 import { runTool, toolDefs, type ToolCtx } from "./tools";
-import type { Dataset, Step } from "./types";
+import type { Dataset, Step, Table } from "./types";
 
 const MAX_ROUNDS = 6;
 
@@ -20,33 +20,81 @@ export type AgentEvent =
 // unverified: numbers in the answer that match no tool result, the question or earlier turns.
 export type ChatEvent = AgentEvent | { type: "unverified"; numbers: string[] } | { type: "suggestions"; questions: string[] };
 
-const columnList = (ds: Dataset) =>
-  ds.columns
-    .map((c) => `- ${c.name} (${c.type})${c.original && c.original !== c.name ? `, header "${c.original}"` : ""}${c.note ? `: ${c.note}` : ""}`)
-    .join("\n");
+// The model has a token limit per request, so several wide files share these (4 characters are about
+// one token). A normal file fits whole.
+const COLUMN_CHARS = 8000;
+const SAMPLE_CHARS = 4000;
 
-export function buildPrompt(ds: Dataset) {
+// As many lines as fit; at least one.
+function fit(lines: string[], max: number) {
+  let used = 0;
+  const n = lines.findIndex((l) => (used += l.length + 1) > max);
+  return n < 0 ? lines : lines.slice(0, Math.max(n, 1));
+}
+
+function columnList(t: Table, share: number) {
+  const all = t.columns.map((c) => `- ${c.name} (${c.type})${c.original && c.original !== c.name ? `, header "${c.original}"` : ""}${c.note ? `: ${c.note}` : ""}`);
+  const shown = fit(all, COLUMN_CHARS / share);
+  const more = all.length - shown.length;
+  return shown.join("\n") + (more ? `\n- and ${more} more, not listed here; "select * from ${t.name} limit 1" shows them` : "");
+}
+
+function sampleRows(t: Table, share: number) {
   const cut = (v: unknown) => (typeof v === "string" && v.length > 50 ? v.slice(0, 50) + "…" : v);
-  const columns = columnList(ds);
-  const sample = ds.sample
-    .map((r) => JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, cut(v)]))))
-    .join("\n");
+  const rows = t.sample.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, cut(v)]))));
+  const max = SAMPLE_CHARS / share;
+  return fit(rows, max).map((r) => (r.length > max ? r.slice(0, max) + "…" : r)).join("\n");
+}
 
-  return `You are a careful data analyst. The user uploaded "${ds.fileName}" (${ds.rowCount} rows). It is one Postgres table named data.
+const linkList = (ds: Dataset) =>
+  ds.links.map((l) => `- ${l.from} = ${l.to}: ${l.match}% of the distinct values on the left have a match; the right side is unique${l.cast ? "; one is integer and one is text, so join on ::text of both" : ""}`).join("\n");
+
+function describe(ds: Dataset) {
+  if (ds.tables.length === 1) {
+    const [t] = ds.tables;
+    return `The user uploaded "${t.fileName}" (${t.rowCount} rows). It is one Postgres table named ${t.name}.
 
 Columns:
-${columns}
+${columnList(t, 1)}
 
 Sample rows:
-${sample}
+${sampleRows(t, 1)}`;
+  }
+  const tables = ds.tables.map(
+    (t) => `Table ${t.name}, from "${t.fileName}" (${t.rowCount} rows)
+Columns:
+${columnList(t, ds.tables.length)}
+Sample rows:
+${sampleRows(t, ds.tables.length)}`,
+  );
+  return `The user uploaded ${ds.tables.length} files. Each is its own Postgres table.
+
+${tables.join("\n\n")}
+
+Likely joins, found by comparing the values:
+${linkList(ds) || "- none found"}`;
+}
+
+const JOIN_RULES = `
+- Use one table when it holds everything the question needs. Join only when it doesn't.
+- Join on the likely joins above. If none fits, check with a query that the values really match before relying on a join; if they don't, say the files can't be connected that way.
+- A join can repeat rows and inflate sums and counts. If the side you join to isn't unique on the join column, total each table in its own WITH part first, then join the totals.
+- A plain JOIN silently drops rows without a match. For totals and counts use LEFT JOIN from the table being counted, and tell the user if unmatched rows affect the answer.`;
+
+export function buildPrompt(ds: Dataset) {
+  const several = ds.tables.length > 1;
+  const tables = ds.tables.map((t) => t.name).join(", ");
+
+  return `You are a careful data analyst. ${describe(ds)}
 
 Rules:
-- Write Postgres SQL against the table data only, with no schema prefix. One SELECT per run_sql call.
+- Write Postgres SQL against the ${several ? `tables ${tables}` : `table ${tables}`} only, with no schema prefix. One SELECT per run_sql call.
 - Every number in your answer must come from a tool result in this conversation. Do arithmetic in SQL, not in your head.
 - Before filtering on a text value the user mentioned (a product, place, category...), check how it's written with find_values. Never conclude something doesn't exist from a filter you guessed.
-- A text column with a note ("% not numeric", "% not a date") holds mixed values. Check it with column_stats, then filter or cast in SQL.
+- A text column with a note ("% not numeric", "% not a date") holds mixed values. Check it with column_stats, then filter or cast in SQL.${several ? JOIN_RULES : ""}
 - When a comparison or trend is easier to see as a chart, call show_chart after the query that produced the numbers.
 - If the question needs something the columns don't hold (costs, profit, people's attributes, the future), say the data can't answer it. Don't swap in a different measure.
+- If the question could be measured in more than one way (revenue before or after discount), say in the answer which one you used.
 - Don't state facts about the data (date ranges, totals, counts) you haven't seen above or in a tool result.
 - Final answer: one to three plain sentences for a non-technical reader. No SQL in the answer.`;
 }
@@ -135,7 +183,8 @@ export async function suggestQuestions(ds: Dataset, turns: ChatTurn[]): Promise<
   const conversation = turns.map((t) => `${t.role === "user" ? "User" : "Analyst"}: ${t.content}`).join("\n\n");
   const task = turns.length
     ? `Here is the conversation so far:\n\n${conversation}\n\nSuggest 3 follow-up questions the user might ask next. Don't repeat questions already asked.`
-    : "Suggest 3 good first questions to ask about this data: one overview, one comparison, one trend or ranking.";
+    : "Suggest 3 good first questions to ask about this data: one overview, one comparison, one trend or ranking." +
+      (ds.links.length ? " The comparison must combine columns from two of the files." : "");
   try {
     const res = await groq().chat.completions.create(
       {
@@ -145,8 +194,10 @@ export async function suggestQuestions(ds: Dataset, turns: ChatTurn[]): Promise<
         messages: [
           {
             role: "system",
-            content: `You suggest questions for someone exploring "${ds.fileName}" (${ds.rowCount} rows) with a data analyst. Columns:
-${columnList(ds)}
+            content: `You suggest questions for someone exploring data with a data analyst.
+
+${ds.tables.map((t) => `"${t.fileName}" (${t.rowCount} rows). Columns:\n${columnList(t, ds.tables.length)}`).join("\n\n")}
+${ds.links.length ? `\nThe files connect on:\n${linkList(ds)}\n` : ""}
 
 Each question must be answerable from these columns alone, under 12 words, phrased the way a person would ask (no column names in snake_case). Reply with JSON only: {"questions": ["...", "...", "..."]}`,
           },

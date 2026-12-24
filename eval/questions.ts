@@ -78,4 +78,34 @@ export const EVAL: Record<string, Question[]> = {
     { q: "Show the average temperature per month for each city as a line chart.", kind: "chart" },
     { q: "What will the temperature be in Oslo next week?", kind: "refuse" },
   ],
+  // Two files. C104 and C157 ordered but aren't in the customer list; C901-C903 are listed but never
+  // ordered. An answer that drops or repeats rows in the join gets these wrong.
+  "orders.csv + customers.csv": [
+    {
+      q: "How many orders came from Business customers?",
+      sql: "select count(*) from orders o join customers c on c.customer_id = o.customer where c.segment = 'Business'",
+    },
+    {
+      q: "Which customer segment brought in the most revenue (quantity times unit price) from shipped orders, and how much?",
+      sql: "select c.segment, round(sum(o.qty * o.unit_price), 2) from orders o join customers c on c.customer_id = o.customer where o.status = 'Shipped' group by 1 order by 2 desc limit 1",
+    },
+    {
+      q: "How many customers in the customer list have never placed an order?",
+      sql: "select count(*) from customers c where not exists (select 1 from orders o where o.customer = c.customer_id)",
+    },
+    {
+      q: "How many orders were placed by customers who aren't in the customer list?",
+      sql: "select count(*) from orders o left join customers c on c.customer_id = o.customer where c.customer_id is null",
+    },
+    {
+      q: "Through which source did the customer with the most orders sign up?",
+      sql: "select source from customers where customer_id = (select customer from orders group by 1 order by count(*) desc limit 1)",
+    },
+    // Counting after a join would count orders, not customers.
+    { q: "How many Consumer customers are in the customer list?", sql: "select count(*) from customers where segment = 'Consumer'" },
+    // One table is enough; joining would lose the unlisted customers' orders.
+    { q: "How many orders are there in total?", sql: "select count(*) from orders" },
+    { q: "Show the number of orders per signup source as a bar chart.", kind: "chart" },
+    { q: "Which sales rep looks after each customer?", kind: "refuse" },
+  ],
 };

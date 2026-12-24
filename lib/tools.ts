@@ -1,5 +1,6 @@
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
 import { runSql } from "./run";
+import { columnRefs, findColumn } from "./columns";
 import type { Cell, ChartSpec, Dataset, Row, Step } from "./types";
 
 // What the model sees from a result. The UI gets every row the query returned (up to 1,000),
@@ -11,18 +12,28 @@ const CHART_ROWS = 100;
 // The chart has three series colors; more lines or bars than that stop being readable.
 const MAX_SERIES = 3;
 
+// Past this many columns, the tool definitions stop listing them.
+const MAX_ENUM = 60;
+
 export type ToolCtx = { ds: Dataset; lastRows?: Row[] };
 // step: shown in the UI (none for calls too broken to show). forModel: sent back to the model.
 export type ToolResult = { step?: Step; forModel: string };
 
 export function toolDefs(ds: Dataset): ChatCompletionTool[] {
   const reason = { type: "string", description: "One short sentence: why you are doing this." };
+  // The names are in the prompt already. Listing them here helps the model, but twice more is a lot
+  // for wide files; findColumn checks the name either way.
+  const labels = columnRefs(ds).map((r) => r.label);
+  const column = labels.length <= MAX_ENUM
+    ? { type: "string", enum: labels }
+    : { type: "string", description: ds.tables.length > 1 ? "A column, as table.column" : "A column name" };
+  const tables = ds.tables.map((t) => t.name).join(", ");
   return [
     {
       type: "function",
       function: {
         name: "run_sql",
-        description: `Run one read-only Postgres SELECT on the table data. Returns up to ${MODEL_ROWS} rows.`,
+        description: `Run one read-only Postgres SELECT on ${ds.tables.length > 1 ? `the tables ${tables}` : `the table ${tables}`}. Returns up to ${MODEL_ROWS} rows.`,
         parameters: {
           type: "object",
           properties: { reason, sql: { type: "string" } },
@@ -37,7 +48,7 @@ export function toolDefs(ds: Dataset): ChatCompletionTool[] {
         description: "Profile one column: empty values, distinct values, min/max/average or the most common values.",
         parameters: {
           type: "object",
-          properties: { reason, column: { type: "string", enum: ds.columns.map((c) => c.name) } },
+          properties: { reason, column },
           required: ["reason", "column"],
         },
       },
@@ -50,7 +61,7 @@ export function toolDefs(ds: Dataset): ChatCompletionTool[] {
           "Find how a value is actually written in one column: returns the stored values containing the search text (any case), with counts.",
         parameters: {
           type: "object",
-          properties: { reason, column: { type: "string", enum: ds.columns.map((c) => c.name) }, search: { type: "string" } },
+          properties: { reason, column, search: { type: "string" } },
           required: ["reason", "column", "search"],
         },
       },
@@ -107,13 +118,14 @@ async function runSqlTool(reason: string, sql: unknown, ctx: ToolCtx): Promise<T
 
 async function columnStats(reason: string, column: unknown, ctx: ToolCtx): Promise<ToolResult> {
   // The enum in the tool definition isn't enforced by the API; check against the real columns.
-  const col = ctx.ds.columns.find((c) => c.name === column);
-  if (!col) return { forModel: `No column named ${column}. Columns: ${ctx.ds.columns.map((c) => c.name).join(", ")}` };
+  const ref = findColumn(ctx.ds, column);
+  if (!ref) return { forModel: `No column named ${column}. Columns: ${columnRefs(ctx.ds).slice(0, MAX_ENUM).map((r) => r.label).join(", ")}` };
+  const { table, column: col, label } = ref;
 
   // Names are [a-z0-9_] from the parser, so quoting is enough. Still runs through the guard.
   const c = `"${col.name}"`;
   const top = `(select string_agg(v || ' (' || n || ')', ', ') from
-    (select ${c}::text as v, count(*) as n from data where ${c} is not null group by 1 order by 2 desc limit 5) t) as top_values`;
+    (select ${c}::text as v, count(*) as n from "${table.name}" where ${c} is not null group by 1 order by 2 desc limit 5) t) as top_values`;
   const byType = {
     integer: `min(${c}) as min, max(${c}) as max, round(avg(${c}), 2) as avg`,
     numeric: `min(${c}) as min, max(${c}) as max, round(avg(${c}), 2) as avg`,
@@ -121,35 +133,36 @@ async function columnStats(reason: string, column: unknown, ctx: ToolCtx): Promi
     boolean: top,
     text: top,
   };
-  const sql = `select count(*) as total, count(*) - count(${c}) as empty, count(distinct ${c}) as distinct_values, ${byType[col.type]} from data`;
+  const sql = `select count(*) as total, count(*) - count(${c}) as empty, count(distinct ${c}) as distinct_values, ${byType[col.type]} from "${table.name}"`;
 
   const r = await runSql(ctx.ds.id, sql);
   if ("error" in r) return { forModel: `Error: ${r.error}` };
   return {
-    step: { tool: "column_stats", reason, column: col.name, stats: r.rows[0] },
-    forModel: JSON.stringify({ column: col.name, type: col.type, ...r.rows[0] }),
+    step: { tool: "column_stats", reason, column: label, stats: r.rows[0] },
+    forModel: JSON.stringify({ column: label, type: col.type, ...r.rows[0] }),
   };
 }
 
 async function findValues(reason: string, column: unknown, search: unknown, ctx: ToolCtx): Promise<ToolResult> {
-  const col = ctx.ds.columns.find((c) => c.name === column);
-  if (!col) return { forModel: `No column named ${column}. Columns: ${ctx.ds.columns.map((c) => c.name).join(", ")}` };
+  const ref = findColumn(ctx.ds, column);
+  if (!ref) return { forModel: `No column named ${column}. Columns: ${columnRefs(ctx.ds).slice(0, MAX_ENUM).map((r) => r.label).join(", ")}` };
+  const { table, column: col, label } = ref;
   if (typeof search !== "string" || !search.trim()) return { forModel: "find_values needs some search text." };
 
   // runSql takes no parameters, so the text goes in as a quoted literal: '' escapes a quote, and
   // \ escapes LIKE's own wildcards (% and _) so they match literally. It still runs through the guard.
   const like = search.trim().replace(/[\\%_]/g, "\\$&").replace(/'/g, "''");
   const c = `"${col.name}"`;
-  const values = `select ${c}::text as value, count(*) as count from data where ${c} is not null`;
+  const values = `select ${c}::text as value, count(*) as count from "${table.name}" where ${c} is not null`;
   const r = await runSql(ctx.ds.id, `${values} and ${c}::text ilike '%${like}%' group by 1 order by 2 desc limit 20`);
   if ("error" in r) return { forModel: `Error: ${r.error}` };
 
-  const step: Step = { tool: "find_values", reason, column: col.name, search, values: r.rows };
+  const step: Step = { tool: "find_values", reason, column: label, search, values: r.rows };
   if (r.rows.length) return { step, forModel: forModel(r.columns, r.rows, false) };
   // Nothing contains it: show what is there, so the model can pick the right value or say it's missing.
   const top = await runSql(ctx.ds.id, `${values} group by 1 order by 2 desc limit 20`);
   const seen = "error" in top ? "" : `\nMost common values instead:\n${forModel(top.columns, top.rows, false)}`;
-  return { step, forModel: `No value in ${col.name} contains "${search}".${seen}` };
+  return { step, forModel: `No value in ${label} contains "${search}".${seen}` };
 }
 
 function showChart(reason: string, args: Record<string, unknown>, ctx: ToolCtx): ToolResult {
