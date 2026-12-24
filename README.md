@@ -55,5 +55,5 @@ You need a Supabase project and a Groq API key.
 pnpm tsx scripts/guard-check.mts                       # SQL guard
 pnpm tsx scripts/tables-check.mts                      # join detection
 pnpm tsx --env-file=.env.local scripts/db-check.mts    # an upload can't see other uploads
-pnpm tsx --env-file=.env.local eval/run.mts            # asks the agent 46 questions, checks the answers
+pnpm tsx --env-file=.env.local eval/run.mts            # asks the agent 48 questions, checks the answers
 ```

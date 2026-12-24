@@ -108,4 +108,12 @@ export const EVAL: Record<string, Question[]> = {
     { q: "Show the number of orders per signup source as a bar chart.", kind: "chart" },
     { q: "Which sales rep looks after each customer?", kind: "refuse" },
   ],
+  // Two unrelated files. Both have a city column, but no city is in both, so they can't be joined.
+  "employees.csv + weather.csv": [
+    {
+      q: "How many employees are there, and what was the highest temperature recorded?",
+      sql: "select (select count(*) from employees), (select max(temp_c) from weather)",
+    },
+    { q: "Do employees in rainier cities earn more?", kind: "refuse" },
+  ],
 };
