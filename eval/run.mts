@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { runAgent } from "../lib/agent";
 import { parseCsv } from "../lib/csv";
-import { claimsIn, numbersIn, sameAt, stepNumbers, ungrounded } from "../lib/grounding";
+import { datasetNumbers } from "../lib/columns";
+import { numbersIn, sameAt, stepNumbers, ungrounded, yearsIn } from "../lib/grounding";
 import { withDb } from "../lib/db";
 import { deleteDataset, getDataset, loadDataset } from "../lib/load";
 import { runSql } from "../lib/run";
@@ -31,11 +32,12 @@ const leftovers = await withDb("admin", (db) => db.query<{ id: string }>("select
 for (const { id } of leftovers.rows) await deleteDataset(id);
 
 for (const file of files) {
-  const parsed = parseCsv(readFileSync(new URL(`./data/${file}`, import.meta.url), "utf8"));
-  const id = await loadDataset(parsed, file, "eval");
+  // "a.csv + b.csv" is one dataset with two tables.
+  const uploads = file.split(" + ").map((f) => ({ fileName: f, parsed: parseCsv(readFileSync(new URL(`./data/${f}`, import.meta.url), "utf8")) }));
+  const { id } = await loadDataset(uploads, "eval");
   try {
     const ds = (await getDataset(id, "eval"))!;
-    console.log(`\n=== ${file} (${ds.rowCount} rows)`);
+    console.log(`\n=== ${file} (${ds.tables.map((t) => `${t.name}: ${t.rowCount} rows`).join(", ")})`);
     for (const question of EVAL[file].filter((q) => q.q.toLowerCase().includes(match))) {
       const expected = question.sql ? await answerKey(ds, question.sql) : [];
       if (refsOnly) {
@@ -57,11 +59,11 @@ if (!refsOnly) {
   console.log("\n=== Summary");
   for (const file of files) {
     const rs = results.filter((r) => r.file === file);
-    console.log(`  ${file.padEnd(15)} ${rs.filter((r) => r.o.pass).length}/${rs.length}`);
+    console.log(`  ${file.padEnd(28)} ${rs.filter((r) => r.o.pass).length}/${rs.length}`);
   }
   const passed = results.filter((r) => r.o.pass).length;
   const avg = (k: "steps" | "seconds") => (results.reduce((s, r) => s + r.o[k], 0) / results.length).toFixed(1);
-  console.log(`  ${"total".padEnd(15)} ${passed}/${results.length} (${Math.round((100 * passed) / results.length)}%), avg ${avg("steps")} steps, ${avg("seconds")}s`);
+  console.log(`  ${"total".padEnd(28)} ${passed}/${results.length} (${Math.round((100 * passed) / results.length)}%), avg ${avg("steps")} steps, ${avg("seconds")}s`);
 }
 
 async function answerKey(ds: Dataset, sql: string) {
@@ -92,11 +94,10 @@ async function score(ds: Dataset, question: Question, expected: Cell[]): Promise
   const base = { answer: error ? `[error] ${error}` : answer, steps: steps.length, seconds: Math.round((Date.now() - t) / 1000) };
   if (error) return { ...base, pass: false, why: error };
 
-  const claims = claimsIn(answer);
-
   if (question.kind === "refuse") {
     // Saying "can't" isn't enough: an answer that also computes a stand-in figure didn't refuse.
-    const refused = REFUSAL.test(answer) && claims.length === 0;
+    // Naming the years the data covers is fine.
+    const refused = REFUSAL.test(answer) && ungrounded(answer, yearsIn([ds, steps])).length === 0;
     return { ...base, pass: refused, why: "didn't clearly say the data can't answer" };
   }
   if (question.kind === "chart") {
@@ -109,7 +110,7 @@ async function score(ds: Dataset, question: Question, expected: Cell[]): Promise
   if (missing.length) return { ...base, pass: false, why: `expected ${JSON.stringify(expected)}, missing ${JSON.stringify(missing)}` };
 
   // Grounding: every number in the answer must match something a tool returned (or the question).
-  const known = [...numbersIn(question.q).map((n) => n.value), ds.rowCount, ...steps.flatMap(stepNumbers)];
+  const known = [...numbersIn(question.q).map((n) => n.value), ...datasetNumbers(ds), ...steps.flatMap(stepNumbers)];
   const unknown = ungrounded(answer, known);
   if (unknown.length) return { ...base, pass: false, why: `numbers not from any tool result: ${unknown.map((u) => u.text).join(", ")}` };
   return { ...base, pass: true, why: "" };
